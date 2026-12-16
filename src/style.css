@@ -178,3 +178,127 @@ select{background:#0f263b;border:1px solid #957949;padding:6px 15px}
 #world.reveal #joystick{visibility:hidden}
 #world.reveal~.actions button:not(#halt){display:none}
 @media(max-height:860px){#guide dl{gap:.42em 0;margin:.6em 0;padding:.6em 0}#panel:has(#guide:not([hidden])){padding-top:19px;padding-bottom:20px}}
+
+/* 天官星图与青铜镶边 */
+:root{
+  --gold:#efd19a;
+  --brush:"STKaiti","Kaiti SC",KaiTi,"FangSong",var(--ui);
+  --patina:linear-gradient(115deg,#9c6c37,#ffedbe 26%,#bb894b 40%,#80613b 62%,#f8d18a 83%,#835527);
+  --jade:radial-gradient(ellipse at 50% 5%,#193835f2,#091e22f7 49%,#071317fb);
+}
+#home:after{background:linear-gradient(0deg,#00091099,transparent 19%),radial-gradient(ellipse 39% 68% at 18% 46%,#010b1654,transparent),linear-gradient(90deg,#000a10a3,transparent 53%)}
+#home>.border{--edge:clamp(12px,2.4vmin,34px);--size:clamp(72px,8vw,180px);color:#e0b26fbc}
+.border{--edge:7px;--size:54px;position:absolute;inset:var(--edge);color:#dfb06ccc;pointer-events:none;z-index:1}
+.border:before,.border:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,currentColor,transparent 36%,transparent 64%,currentColor) top/100% 1px no-repeat,linear-gradient(90deg,currentColor,transparent 36%,transparent 64%,currentColor) bottom/100% 1px no-repeat;opacity:.55}
+.border:after{background:linear-gradient(currentColor,transparent 36%,transparent 64%,currentColor) left/1px 100% no-repeat,linear-gradient(currentColor,transparent 36%,transparent 64%,currentColor) right/1px 100% no-repeat}
+.border svg{position:absolute;width:var(--size);height:var(--size)}
+.border svg:first-child{top:0;left:0}
+.border svg:nth-child(2){top:0;right:0;transform:scaleX(-1)}
+.border svg:nth-child(3){bottom:0;right:0;transform:rotate(180deg)}
+.border svg:nth-child(4){bottom:0;left:0;transform:scaleY(-1)}
+#astrolabe{position:absolute;pointer-events:none;left:23.4%;top:43%;width:min(55vw,109vh);height:auto;translate:-50% -50%;opacity:.46;animation:turn 320s linear infinite;mask-image:linear-gradient(130deg,#000 14%,#0008 50%,#0001 78%)}
+#home>.mainmenu{left:23.6%;top:49.2%}
+#title{filter:drop-shadow(0 6px 10px #000b) drop-shadow(0 0 17px #ffc75b39)}
+.subtitle{font:500 clamp(15px,min(1.44vw,2.7vh),30px)/1.35 var(--ui);color:#f5d59a;letter-spacing:.72em;text-indent:.72em;width:84%;gap:.85em;margin:.6em 0 min(8.9vh,5.7vw)}
+.subtitle i{width:.39em;height:.39em;background:#efc681;box-shadow:0 0 0 2px #0a1b25,0 0 0 3px #d5a15a;transform:rotate(45deg)}
+.primary{--cut:polygon(0 50%,4% 32%,4% 11%,14% 11%,17% 0,83% 0,86% 11%,96% 11%,96% 32%,100% 50%,96% 68%,96% 89%,86% 89%,83% 100%,17% 100%,14% 89%,4% 89%,4% 68%);font-family:var(--brush);letter-spacing:.34em;text-indent:.34em;color:#271508}
+.primary:before{background:var(--patina)}
+.primary:after{background:#171913}
+.primary span:before{background:radial-gradient(ellipse,#fce6b3 16%,#ecc488 50%,#a96c31 92%),var(--patina);box-shadow:inset 0 0 13px #63330ccc}
+.primary span:after{background:linear-gradient(#6b3c1899 1px,transparent 1px calc(100% - 1px),#773e18aa calc(100% - 1px)),repeating-linear-gradient(120deg,#8742010b 0 1px,transparent 1px 3px)}
+#play{width:clamp(221px,min(23vw,46vh),465px);height:clamp(47px,min(4.75vw,9vh),94px);font-size:clamp(19px,min(1.79vw,3.65vh),36px)}
+#play>svg{position:absolute;left:6%;width:19%;height:90%;color:#754024de;pointer-events:none}
+#play>svg:last-child{left:auto;right:6%;transform:scaleX(-1)}
+#play>span{font-weight:bold}
+nav{margin-top:clamp(14px,3.1vh,46px)}
+nav button{letter-spacing:.18em}
+nav svg{width:1.35em;stroke-width:1.3}
+nav i{width:.38em;height:.38em;transform:rotate(45deg);border:1px solid #d7b67c;background:none}
+.origin{bottom:6.8vh;left:5.35vw}
+.actions{top:max(5.9vh,env(safe-area-inset-top));right:max(4.1vw,env(safe-area-inset-right))}
+.actions button{background:radial-gradient(#0a2324ce,#06191cd1);box-shadow:0 0 0 2px #071321ab,0 0 0 3px #c7af7363,inset 0 0 9px #ae733955;border-color:#ecc17999}
+dialog{background:var(--jade);box-shadow:inset 0 0 90px #0008,0 22px 130px #0009;outline:none;border-color:#b99057;max-height:91dvh;color:#f7e4c0}
+dialog .border{height:calc(100% - 14px)}
+dialog h2,#chapter,#mount{font-family:var(--brush);font-weight:500}
+dialog h2{margin-bottom:.6em}
+dialog p,dialog dl{color:#e0e6d9}
+dialog dt{font-family:var(--brush);font-weight:bold;color:#ffd899}
+dialog dl{gap:.4em 0;padding:.8em 0;margin:.7em 0;line-height:1.55}
+#visions{display:flex;gap:.85em;flex-wrap:wrap;margin:.7em 0 .3em;justify-content:center}
+#guide #watch,#watchDawn{font-size:.94em;margin:0;letter-spacing:.06em;border-bottom:1px solid #b18f57;padding:0 0 .17em;color:#ffda91}
+.sub{color:#adc6be}
+#chapter{font-size:1.4em}
+#chapter:before,#chapter:after{content:"";display:inline-block;width:1.94em;height:.65em;margin:0 .55em;background:linear-gradient(90deg,transparent,#d2ae72) center/100% 1px no-repeat}
+#chapter:after{transform:scaleX(-1)}
+#mount{font-size:1.29em}
+#health{background:linear-gradient(to right,#175856,#53bf9d,#f2e2b1);box-shadow:0 0 7px #73ffbd4a}
+.bar{transform:none;clip-path:polygon(0 50%,3% 0,97% 0,100% 50%,97% 100%,3% 100%)}
+#counters{color:#ffe8b5}
+.disc,[data-skill=shot] .disc,[data-skill=dash] .disc{
+  position:relative;border:1px solid #c9a661;color:#ffe4a7;
+  box-shadow:inset 0 0 0 3px #071516d4,inset 0 0 0 4px #eac78369,0 0 0 2px #06171bd4,0 0 0 3px #bb9659,0 2px 16px #051113c9;
+  background:conic-gradient(#050f13ee var(--cd,0%),transparent 0%),radial-gradient(ellipse at 53% 82%,var(--enamel,#206360),#09191f 84%);
+}
+[data-skill=shot] .disc{--enamel:#974621}
+[data-skill=dash] .disc{--enamel:#334c67}
+.disc:before{content:"";position:absolute;left:46%;top:-9%;width:8%;height:8%;background:#f9d590;box-shadow:0 0 0 1px #342000,0 0 0 2px #b89455;transform:rotate(45deg)}
+#skills kbd{background:#071517;border-radius:0;border-color:#b59455}
+#skills button.active .disc{box-shadow:inset 0 0 11px #d0944f,0 0 12px #ffca70}
+#danger[data-type=blackHole]{background:linear-gradient(90deg,transparent,#380d07e6 21% 79%,transparent);color:#ffdd87}
+#danger[data-type=pulsar]{background:linear-gradient(90deg,transparent,#17183fe6 21% 79%,transparent);color:#e2f7ff}
+#danger:before,#danger:after{content:"";position:absolute;left:8%;width:84%;top:0;height:1px;background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.8}
+#danger:after{top:auto;bottom:0}
+
+/* 山河题款。所有显隐跟随剧情时间，以便暂停和重放。 */
+#homecoming{position:absolute;inset:0;pointer-events:none;text-shadow:0 1px 6px #07141f,0 0 12px #020c14}
+#world.ritual:before,#world.ritual:after{height:5.8%}
+#world.ritual~.actions button:not(#halt){display:none}
+#world.ritual~.actions{top:8%;right:3%}
+.inscription{display:flex;flex-direction:column;writing-mode:vertical-rl;position:absolute;left:7.2%;top:23%;align-items:stretch;text-align:left;font-family:var(--brush);font-size:clamp(16px,1.35vw,31px);gap:.46em;filter:drop-shadow(0 2px 4px #000b)}
+.inscription h2{font-size:3.1em;letter-spacing:.14em;font-weight:500;color:#fff0cb;line-height:1.17}
+.inscription small{font-size:.96em;letter-spacing:.48em;color:#ffde9d;border-right:1px solid #d0ab6f9e;padding-right:.56em;margin-top:.6em}
+.inscription b{position:absolute;left:0;top:7.2em;line-height:1.24;background:#a32e19;color:#ffe4bc;padding:.26em .02em .16em;border:1px solid #c84326;box-shadow:inset 0 0 0 1px #ffc187c7;font-family:var(--ui);font-size:.86em;letter-spacing:.23em;transform:rotate(-3deg)}
+#world #skip,#skipArrival{position:absolute;right:4%;bottom:8%;padding:.7em 1em;color:#fff2c8;border:none;background:linear-gradient(90deg,transparent,#041519a8,transparent);font-size:clamp(13px,1.15vw,22px)}
+#skipArrival span{color:var(--gold);padding-left:.45em}
+#endActions{position:absolute;left:0;right:0;bottom:0;padding:8vh 5vw 5.4vh;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(transparent,#03121bf5);animation:emerge 1s both;font-size:clamp(14px,1.12vw,22px)}
+#summary{display:flex;flex-direction:column;gap:.5em;letter-spacing:.14em;color:#f5d299}
+#summary strong{font:500 2em var(--brush);letter-spacing:.27em;color:#fff4cf}
+.choices{display:flex;align-items:center;gap:1.7em}
+.choices button{padding:.65em .15em;color:#ffefce;position:relative}
+.choices button+button:before{content:"";position:absolute;left:-1.1em;top:calc(50% - .14em);width:.3em;height:.3em;transform:rotate(45deg);background:#d9ad68}
+#world.quiet #homecoming,#world.quiet~.actions,#world.quiet #endPreview,#world.quiet .vignette{display:none}
+#world:has(#summary[hidden]) #endActions{justify-content:center}
+@media (max-aspect-ratio:1) {
+  #home>.mainmenu{left:50%;top:auto;bottom:9%;width:min(78vw,47vh)}
+  #home:after{background:linear-gradient(#04102465,transparent 28%,#030c1500 45%,#020c16dc 74%,#020a11)}
+  #astrolabe{left:50%;top:82%;width:min(130vw,89vh);mask-image:linear-gradient(transparent 6%,#0007 33%,black)}
+  .subtitle{font-size:min(4vw,1.9vh);margin-bottom:4vh}
+  nav{font-size:14px;gap:4vw}
+  .actions{top:max(3.7vh,env(safe-area-inset-top));right:max(7vw,env(safe-area-inset-right))}
+  #world:not([hidden])~.actions{right:5%}
+  .inscription{left:6%;top:19%;font-size:clamp(11px,3.25vw,19px)}
+  #endActions{flex-direction:column;gap:1em;text-align:center;padding:5vh 2vw 4vh}
+  .choices{gap:1.5em;font-size:clamp(12px,3.35vw,16px);white-space:nowrap}
+  .choices button{letter-spacing:.03em;padding:.7em 0}
+  .choices button+button:before{left:-.96em}
+  #visions{gap:1em;font-size:14px}
+  #danger,#notice{letter-spacing:.05em;max-width:100%;font-size:min(3.55vw,15px);padding:.55em 1.4em}
+  #skills{gap:min(4vw,1.4em);font-size:clamp(10.6px,3.2vw,14px)}
+}
+@media (max-height:550px) and (min-aspect-ratio:1) {
+  .origin{bottom:7%;font-size:10px;left:7%}
+  #play{height:11.8vh;width:48vh;font-size:4.5vh}
+  .subtitle{font-size:3.1vh;margin-bottom:7vh}
+  .inscription{font-size:3.05vh;top:18%}
+  #endActions{font-size:12px}
+  #summary strong{font-size:1.6em}
+  #danger,#notice{top:25%}
+}
+@media (max-height:830px) and (min-width:690px) {
+  #panel:has(#guide:not([hidden])){width:min(600px,90vw)}
+  #panel:has(#guide:not([hidden])) p,#guide dl{font-size:15px}
+  #panel:has(#guide:not([hidden])) .crown{display:none}
+  #panel:has(#guide:not([hidden])) h2{margin:.2em 0 .52em}
+  #panel:has(#guide:not([hidden])) .primary{margin-top:15px}
+}
+@media (prefers-reduced-motion:reduce){#astrolabe{animation:none}}

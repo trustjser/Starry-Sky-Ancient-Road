@@ -12,6 +12,7 @@ class Batch {
   positions = []
   colors = []
   indices = []
+  tailoring = []
 
   grid(color, cols, rows, vertex, wrap = false) {
     const base = this.positions.length / 3
@@ -21,6 +22,7 @@ class Batch {
       for (let i = 0; i < stride; i++) {
         const [x, y, z, shade = 1] = vertex(i / cols, j / rows, j)
         this.positions.push(x, y, z)
+        if (color===silk) this.tailoring.push(base+(stride*j)+i)
         this.colors.push(tint.r * shade, tint.g * shade, tint.b * shade)
         if (j === rows || i === cols) continue
         const a = base + j * stride + i
@@ -64,6 +66,14 @@ class Batch {
     if (dynamic) position.setUsage(THREE.DynamicDrawUsage)
     geometry.setAttribute('position', position)
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
+    if (params.map && this.tailoring.length) {
+      // Project in rest space so the threads travel with individual folds.
+      const uv=new THREE.BufferAttribute(new Float32Array(position.count*2),2)
+      for(const i of this.tailoring){
+        uv.setXY(i,.5+position.getX(i)*.66,position.getY(i)/1.55)
+      }
+      geometry.setAttribute('uv',uv)
+    }
     geometry.setIndex(this.indices)
     geometry.computeVertexNormals()
     const material = new THREE.MeshStandardMaterial({
@@ -199,6 +209,56 @@ function makeDing(root) {
   vessel.mesh(root, {metalness:.58, roughness:.42})
   trim.mesh(root, {metalness:.68, roughness:.31, emissive:0x361b05})
   return fire.mesh(root, {emissive:0xf58c21, emissiveIntensity:.8}).material
+}
+
+let damask
+function silkBrocade() {
+  if (damask || typeof document==='undefined') return damask
+  const sheet=document.createElement('canvas')
+  sheet.width=sheet.height=1024
+  const c=sheet.getContext('2d')
+  c.fillStyle='white'
+  c.fillRect(0,0,1024,1024)
+  const dye=c.createLinearGradient(0,60,0,975)
+  for (const [stop,color] of [[0,'#b8bbaf'],[.22,'#f3f0df'],[.38,'#c7ceca'],[.54,'#ced9d4'],[.74,'#f4f3ec'],[1,'#779d9d']])
+    dye.addColorStop(stop,color)
+  c.fillStyle=dye
+  c.fillRect(20,0,990,1024)
+  // Curling cloud embroidery and concentric wave borders at the hem.
+  c.translate(512,0)
+  for(const side of [-1,1]) {
+    c.save()
+    c.scale(side,1)
+    for (const [x,y,size,rotation] of [[201,864,.91,-.48],[104,829,.55,.22],[204,759,.54,-.68],
+      [226,412,.66,-.89],[240,341,.47,-.77],[129,108,.42,.17]]){
+      c.save()
+      c.translate(x,y)
+      c.rotate(rotation)
+      c.scale(size,size)
+      const plume=new Path2D('M-105 9Q-62 14-44-12C-17-50 18 2-11 1Q-20 0-13-8M-13-24C0-67 71-55 46-19Q27 0 25-17Q25-26 37-21M57-18C86-42 104 1 76 2Q63 1 70-9M113 14Q63-3 17 15Q-8 26-79 16M42 24C2 62-36 37-18 32M89 20Q70 19 48 38')
+      c.strokeStyle='#527878'
+      c.lineWidth=10
+      c.stroke(plume)
+      c.strokeStyle='#d9b364'
+      c.lineWidth=5.6
+      c.stroke(plume)
+      c.restore()
+    }
+    c.lineWidth=3
+    for(let j=0;j<3;j++)for(let i=0;i<7;i++){
+      c.strokeStyle=j%2?'#577f80':'#b98b44'
+      for(let k=0;k<3;k++){
+        c.beginPath()
+        c.arc(59*i+(j%2)*29,904+j*20,30-k*8,PI,tau)
+        c.stroke()
+      }
+    }
+    c.restore()
+  }
+  damask=new THREE.CanvasTexture(sheet)
+  damask.colorSpace=THREE.SRGBColorSpace
+  damask.anisotropy=4
+  return damask
 }
 
 function makeTraveler(traveler) {
@@ -365,7 +425,7 @@ function makeTraveler(traveler) {
     streamer(s,false)
     streamer(s,true)
   }
-  const robe = cloth.mesh(traveler,{roughness:.61},true)
+  const robe = cloth.mesh(traveler,{roughness:.61,map:silkBrocade()??null},true)
   const ornaments = metal.mesh(traveler,{metalness:.55,roughness:.28,emissive:0x422007},true)
   const mane = locks.mesh(traveler,{roughness:.43},true)
   const sash = ribbons.mesh(traveler,{roughness:.44,emissive:0x460500},true)

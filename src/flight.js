@@ -164,6 +164,7 @@ function shields(parent,runes) {
 export class Flight {
   constructor(canvas) {
     const renderer = this.renderer = new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'high-performance'})
+    renderer.shadowMap.type=T.PCFSoftShadowMap
     const root = this.scene = new T.Scene()
     const scene = this.space = new T.Group()
     root.add(scene)
@@ -206,6 +207,7 @@ export class Flight {
   }
 
   resize(quality) {
+    this.renderer.shadowMap.enabled=quality!=='low'
     const aspect = innerWidth/innerHeight
     this.camera.aspect=aspect
     const ratio = Math.min(devicePixelRatio,quality==='high'?2:quality==='low'?1:1.5)

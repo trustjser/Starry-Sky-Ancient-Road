@@ -86,6 +86,16 @@ export class Voyage {
     this.emit('launch')
   }
 
+  replayArrival() {
+    if (this.phase !== 'win') return
+    this.arrival = 0
+    this.emit('win')
+  }
+
+  skipArrival() {
+    if (this.phase === 'win' && this.arrival < ARRIVAL) this.arrival = ARRIVAL
+  }
+
   board() {
     this.dragon = RIDE
     this.stats.rides++

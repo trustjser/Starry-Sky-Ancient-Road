@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mesh, texture } from './scenery.js'
+import { ARRIVAL, LANDING } from './voyage.js'
 
 const { sin, cos, PI, pow } = Math
 const TAU = PI * 2
@@ -85,7 +86,7 @@ function mineral(random) {
 function palette(random,time) {
   const opts={vertexColors:true,side:T.DoubleSide}
   const stone=mineral(random)
-  const rocky=new T.MeshStandardMaterial({...opts,map:stone,bumpMap:stone,bumpScale:.11,roughness:.89})
+  const rocky=new T.MeshStandardMaterial({...opts,map:stone,bumpMap:stone,bumpScale:.19,roughness:.85})
   const wood=new T.MeshStandardMaterial({...opts,map:stone,bumpMap:stone,bumpScale:.035,roughness:.82})
   const distant=new T.MeshLambertMaterial({...opts,map:stone})
   const gilding=new T.MeshStandardMaterial({...opts,metalness:.28,roughness:.53})
@@ -104,14 +105,14 @@ function palette(random,time) {
 
 // Cross sections run from the cap down to the tapering lower face.
 function crag(batch,x,y,z,w,h,d,color,seed,n=10,rough=.14) {
-  const profile=[[.001,.97],[.68,1],[.91,.82],[1,.48],[.78,.12],[.42,0],[.001,0]]
+  const profile=[[.001,.99],[.68,1],[.91,.82],[1,.48],[.78,.12],[.42,0],[.001,0]]
   batch.grid(n,6,(u,v,i,j)=>{
     const a=u*TAU
     const jag=rough*(sin(a*3+seed)+.65*cos(a*5+seed*2-v*2)+.48*sin(a*7+seed-v))
     const [r,k]=profile[j]
     const X=x+w*(cos(a)*r*(1+jag)+v*sin(seed)*.28)
     const Z=z+d*(sin(a)*r*(1+jag)+v*cos(seed)*.2)
-    const Y=y+h*(k-1+jag*r*(.17+.39*v))
+    const Y=y+h*(k-1)+Math.min(h,w*1.85)*jag*r*(.17+.39*v)
     return [X,Y,Z,color,1.12-.77*v+.43*jag,X*.39+Y*.08,Z*.42+Y*.36]
   })
 }
@@ -127,11 +128,11 @@ function granite(parent,m,random) {
     const x=cos(a)*radius,z=sin(a)*radius*.9
     const y=shoulder*(fluting*.19+sin(x*4+z*2)*.041-.14)-lip*6
     const grain=.95+.22*sin(x*2.4+z*1.13)+.1*cos(z*17.21+x*5.48)+.22*fluting
-    return [x,y,z,0x86929a,grain*(1-lip*.78),x*.55+y*.16,z*.51-y*.24]
+    return [x,y,z,0x647587,grain*(1-lip*.78)*(1-.26*shoulder),x*1.23+y*.16,z*1.21-y*.24]
   })
   for(let i=0;i<32;i++){
     const a=i*TAU/32
-    crag(b,cos(a)*4.45,-.32+random()*.47,sin(a)*3.97,.69+random()*.86,5+random()*4,1.03,0x576777,i,10,.24)
+    crag(b,cos(a)*4.45,-.31+random()*.33,sin(a)*3.97,.69+random()*.86,5+random()*4,1.03,0x576777,i,10,.18)
   }
   for(let i=0;i<148;i++){
     const a=random()*TAU,r=2.1+random()*2.53
@@ -192,7 +193,7 @@ function stele(parent,m) {
 
 function meadow(parent,m,random) {
   const b=new Sculpt()
-  for(let i=0;i<290;i++){
+  for(let i=0;i<540;i++){
     const a=random()*TAU, r=1.48+pow(random(),.7)*3.2
     const x=r*cos(a), z=r*sin(a)*.88
     if(Math.abs(x)<1.53||x>0&&z>2.2)continue
@@ -204,7 +205,7 @@ function meadow(parent,m,random) {
       const dx=(random()-.86)*length, dz=(random()-.5)*length
       const golden=i%4===1
       b.grid(1,3,(u,t)=>{
-        const w=(u-.5)*thickness*(1-t*t)
+        const w=(u-.5)*thickness*(j===0&&h>.34?1.19-.42*t:1-t*t)
         return [ox+w+dx*t*t,y+length*t,oz+dz*t*t+w*.46,golden?0xd2a451:0x93a353,.18+1.47*t,t,t*t*length*2]
       })
       if(j===0&&h>.34){
@@ -252,28 +253,38 @@ function pine(parent,m,random) {
         const dx=(random()-.6)*1.1, dz=(random()-.5)*.85
         const X=x+dx, Y=y+.14+random()*.28, Z=z+dz
         wood.tube([[x,y,z,.034],[x+dx*.51,y+.082,z+dz*.31,.021],[X,Y,Z,.003]],bark,5,5,.11)
-        const r=.37+random()*.34
-        // Tufts form flattened fans, with a fine wind-torn silhouette.
-        for(let k=0;k<4;k++) {
-          const a=TAU*k/4
-          crag(needles,X+r*.36*cos(a),Y+.068+random()*.084,Z+r*.34*sin(a),r*.61,r*.33,r*.52,
-            k%2?0x254539:0x285845,a+X,7,.288)
-        }
-        for(let k=0;k<53;k++){
-          const a=random()*TAU, v=random(), d=(.21+.7*v)*r
-          const X0=X+cos(a)*d,Y0=Y+(.15-.15*v)*r,Z0=Z+sin(a)*d
-          const edge=random()*.18+.066
-          const color=random()>.82?0x959548:0x366e4c
-          const p=needles.vertex(X0,Y0,Z0,color,.7)
-          needles.vertex(X0+edge*cos(a),Y0+.068+random()*.09,Z0+edge*sin(a),color,1.35)
-          needles.vertex(X0-.048*sin(a),Y0,Z0+.048*cos(a),color,.66)
-          needles.idx.push(p,p+1,p+2)
+        const r=.32+random()*.39
+        // Sprays grow out of the twigs, then split into fine, uneven fans.
+        for(let k=0;k<11;k++){
+          const a=k*2.4, d=r*(.21+.62*random())
+          const x0=X+cos(a)*d,y0=Y+(.25-.31*random())*r,z0=Z+sin(a)*d
+          const color=k%4?0x234734:0x41653c
+          const tuft=.085+.099*random()
+          wood.tube([[X,Y,Z,.012],[x0,y0,z0,.002]],bark,3,1)
+          crag(needles,x0,y0+.06,z0,tuft,tuft*.7,tuft*.83,color,k+Y,6,.36)
+          for(let l=0;l<32;l++){
+            const dir=l*2.4+random()*.5
+            const u=cos(dir), v=sin(dir), length=tuft*(.7+random())
+            const h=(.095+random()*.11)*(1-.4*length/tuft)
+            const tint=l%7===0?0xadb764:color
+            const p=needles.vertex(x0-u*.04,y0-.05,z0-v*.04,tint,.29)
+            needles.vertex(x0+u*length,y0+h,z0+v*length,tint,1.55)
+            needles.vertex(x0+u*length*.51-v*.044,y0+h*.71,z0+v*length*.51+u*.044,tint,.7)
+            needles.idx.push(p,p+1,p+2)
+          }
         }
       }
     }
   }
-  wood.bake(parent,m.wood)
   for(let i=0;i<needles.p.length/3;i++)needles.uv[2*i+1]=needles.p[3*i+1]*.19
+  // The inner boughs frame a gap above the cliff for the rising island.
+  for (const b of [wood,needles]) {
+    for (let i=0;i<b.p.length;i+=3) {
+      b.p[i]-=.42+.34*Math.max(0,b.p[i]+3.55)
+      b.p[i+1]-=.104
+    }
+  }
+  wood.bake(parent,m.wood)
   needles.bake(parent,m.wind)
 }
 
@@ -286,9 +297,15 @@ export function createSummit(parent) {
   stele(parent,m)
   meadow(parent,m,random)
   pine(parent,m,random)
+  const touchDown=landing(parent,random)
+  const valley=archipelago(parent,m,random,time)
+  const birds=cranes(parent,time)
 
-  return (seconds,progress=1)=>{
+  return (seconds,progress=Math.min(1,seconds/ARRIVAL))=>{
     time.value=seconds
+    touchDown(seconds)
+    valley(seconds,progress)
+    birds(seconds)
   }
 }
 
@@ -311,8 +328,8 @@ function landing(parent,random) {
         vec2 p=vec2(q.x,-q.y+.8);
         vec2 v=vec2(p.x+.21*p.y, p.y-.78);
         float feet=exp(-dot(p,p*vec2(6.5,16.)));
-        float cast=exp(-dot(v,v*vec2(14.,1.95))) * smoothstep(-.2,.26,p.y);
-        gl_FragColor=vec4(.006,.009,.025,strength*(.89*feet+.47*cast));
+        float projectionShadow=exp(-dot(v,v*vec2(14.,1.95))) * smoothstep(-.2,.26,p.y);
+        gl_FragColor=vec4(.006,.009,.025,strength*(.89*feet+.47*projectionShadow));
       }`
   })
   mesh(parent,new T.PlaneGeometry(3.2,3.5),shadow,0,.009,.8).rotation.x=-PI/2
@@ -369,9 +386,9 @@ function landing(parent,random) {
   })
   const wake=rays.bake(parent,sparks)
   wake.frustumCulled=false
-  return progress=>{
-    shadow.uniforms.strength.value=.23+.77*smoothstep(progress,.31,.425)
-    const t=T.MathUtils.clamp((progress-.4)/.23,0,1)
+  return seconds=>{
+    shadow.uniforms.strength.value=.23+.77*smoothstep(seconds,LANDING-1.3,LANDING)
+    const t=T.MathUtils.clamp((seconds-LANDING)/2.76,0,1)
     sparks.uniforms.age.value=t
     flash.uniforms.age.value=Math.min(1,t*2)
     wake.visible=t>0&&t<1
@@ -455,11 +472,11 @@ function cascadeMaterial(time) {
 
 function island(group,m,water,random,levels) {
   const stone=new Sculpt()
-  crag(stone,0,0,0,.91,2.81,.86,0x415465,levels,15,.139)
+  crag(stone,0,0,0,.83,1.97,.81,0x415465,levels,15,.27)
   for(let i=0;i<19;i++){
     const a=TAU*i/19,r=.5+random()*.38,w=.13+random()*.26
     const x=cos(a)*r,z=sin(a)*r,h=random()*.268
-    crag(stone,x,h,z,w,1+random()*1.36,w*.91,0x465d63,a,8,.21)
+    crag(stone,x,h,z,w,.39+random()*1.46,w*.91,0x465d63,a,9,.29)
     crag(stone,x,h+.024,z,w*.94,.21,w*.81,0x507462,a,7,.16)
     if(i%3!==0){
       const height=.16+.3*random()
@@ -470,6 +487,26 @@ function island(group,m,water,random,levels) {
         crag(stone,x+cos(s)*.083,h+height*(1-.19*k),z+.074*sin(s),.148,.095,.108,0x27564d,k,6,.25)
       }
     }
+  }
+  // Break up the lower silhouette with hanging rock columns and mossy ledges.
+  for (let i=0;i<61;i++){
+    const a=i*2.4
+    const y=-.13-random()*1.42
+    const r=.81+random()*.28
+    const x=r*cos(a),z=r*sin(a)
+    const w=.067+random()*.19
+    const length=.22+random()*.91
+    crag(stone,x,y,z,w,length,w,0x354b5b,i,8,.32)
+    if(i%3===0)crag(stone,x,y+.035,z,w*1.14,.12,w,0x39644e,i,7,.35)
+  }
+  for(let i=0;i<stone.p.length;i+=3){
+    const depth=Math.max(0,-stone.p[i+1])
+    const w=1-.67*smoothstep(depth,0,2.3)
+    stone.p[i]=stone.p[i]*w+depth*.09
+    stone.p[i+2]*=w
+    stone.p[i+1]-=depth*.158*sin(stone.p[i]*19+stone.p[i+2]*8)
+    stone.uv[i/3*2]*=4
+    stone.uv[i/3*2+1]*=2
   }
   stone.bake(group,m.distant)
   const temple=new Sculpt()
@@ -508,7 +545,7 @@ function archipelago(parent,m,random,time) {
       }`
   })
   const peaks=[
-    [-21,1.4,-42,6.0,5], [29,.8,-53,7.2,7], [16,4.6,-78,4.5,4]
+    [16,4.6,-78,3.8,4], [29,.8,-53,5.4,7], [-9.9,-.3,-42,3.95,5]
   ].map(([x,y,z,r,n],i)=>{
     const group=new T.Group()
     parent.add(group)
@@ -518,19 +555,9 @@ function archipelago(parent,m,random,time) {
     const light=mesh(group,new T.PlaneGeometry(.41,5),rayMaterial,0,apex+2.5,-.063)
     return {group,light,y,i}
   })
-  const hills=new Sculpt()
-  for(let i=0;i<15;i++){
-    const side=i%2?1:-1, x=side*(16+random()*77),z=-38-random()*84
-    const y=-10+random()*26,w=.71+random()*2.88
-    crag(hills,x,y,z,w,w*(1.92+random()*2.6),w,0x364c5c,i,11,.24)
-    crag(hills,x,y+w*.041,z,w,w*.3,w,0x536f56,i,9,.24)
-    crag(hills,x+w*.48,y-w*.35,z+w*.19,w*.74,w*2,w*.69,0x415961,i+4,8,.22)
-  }
-  const backdrop=hills.bake(parent,m.distant)
   return (elapsed,p)=>{
     const light=smoothstep(p,.401,.607)*(1-smoothstep(p,.682,.96))
     rayMaterial.uniforms.power.value=light
-    backdrop.position.y=-16*(1-smoothstep(p,.04,.828))+.44*sin(elapsed*.38)
     for(const item of peaks){
       const {group,i,y}=item
       const rise=smoothstep(p,.12+i*.084,.694+i*.078)
@@ -538,5 +565,106 @@ function archipelago(parent,m,random,time) {
       group.rotation.y=.25*sin(i*1.06+elapsed*.112)+.27*(1-rise)
       item.light.visible=light>0
     }
+  }
+}
+
+// The crane's local X axis follows its flight direction. Keep its neck
+// extended, both feet trailing, and the dark secondary feathers separate.
+function craneGeometry() {
+  const b=new Sculpt()
+  const white=0xfff6e6, black=0x192638
+  b.tube([[-.56,.035,0,.005],[-.31,.014,0,.09],[-.11,0,0,.126],
+    [.048,0,0,.141],[.21,.021,0,.108],[.29,.039,0,.056]],white,8,9)
+  b.tube([[.21,.025,0,.084],[.34,.066,0,.049],[.63,.136,0,.03],
+    [.82,.126,0,.041],[.9,.129,0,.062],[.97,.12,0,.032]],black,6,10)
+  b.tube([[.32,.094,0,.023],[.6,.157,0,.017],[.796,.151,0,.025],
+    [.86,.159,0,.032],[.93,.158,0,.018]],white,5,8)
+  b.tube([[.855,.176,0,.014],[.9,.17,0,.033],[.955,.154,0,.009]],0xd62c20,6,4)
+  b.tube([[.933,.122,0,.031],[1.15,.102,0,.001]],0xc4934d,5,1)
+  for(const s of [-1,1]){
+    b.tube([[-.21,-.04,s*.043,.017],[-.53,-.06,s*.059,.012],[-1.08,-.106,s*.069,.004]],black,4,3)
+  }
+  const body=b.p.length/3
+  for(const s of [-1,1]){
+    // The wing sweeps back after the wrist. The cambered front edge and
+    // each primary share their base, with a gap only at the feather tips.
+    const edge=f=>.21+.092*sin(f*PI)-.265*f**3
+    b.grid(4,14,(u,f)=>{
+      const width=.44-.284*f**3
+      return [edge(f)-width*u,.045+.046*sin(u*PI)-.02*u,s*(.064+f*1.03),
+        white,1-.21*u-.22*f]
+    })
+    for(let i=0;i<15;i++){
+      const f=i/15
+      const width=.44-.284*f**3
+      const length=(.36-.20*f**2)*(1+.065*cos(i*3))
+      b.grid(2,4,(u,v)=>{
+        const w=(u-.5)*(.057-.032*v*v)
+        const x=edge(f)-width*.58-length*v
+        const z=.097+1.03*f+w*2.1+v*(.024+.108*f**5)
+        return [x,.043-.068*v*v+.012*sin(u*PI),s*z,i>8?0x34435a:black,.74+u*.35]
+      })
+    }
+  }
+  const geometry=b.geometry()
+  const span=new Float32Array(b.p.length/3)
+  for(let i=body;i<span.length;i++)span[i]=b.p[i*3+2]
+  geometry.setAttribute('span',new T.BufferAttribute(span,1))
+  return geometry
+}
+
+// One draw for all the cranes. Two angular joints give the wrist a delayed
+// response on the upstroke, and move the normals with the feather surfaces.
+function cranes(parent,time) {
+  const geometry=craneGeometry()
+  const formation=[0,1,-1,2,-2]
+  const flock=[...formation,...formation,...formation.slice(0,3)].map((rank,i)=>({
+    rank,group:Math.floor(i/5),phase:i*1.46+.4*sin(i*2.18)
+  }))
+  geometry.setAttribute('wingPhase',new T.InstancedBufferAttribute(
+    Float32Array.from(flock,member=>member.phase),1))
+  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.flightTime=time
+    shader.vertexShader='uniform float flightTime; attribute float wingPhase; attribute float span;\n'+
+      shader.vertexShader.replace('#include <beginnormal_vertex>',`
+        #include <beginnormal_vertex>
+        float phase=flightTime*5.4+wingPhase;
+        float glide=smoothstep(-.5,.55,sin(flightTime*1.37+wingPhase*.21));
+        float reach=max(0.,abs(span)-.065);
+        float shoulder=.135+(.16+.53*glide)*sin(phase);
+        float wrist=-.09+(.18+.87*glide)*sin(phase-.8);
+        float angle=sign(span)*mix(shoulder,wrist,smoothstep(.34,.60,reach));
+        objectNormal.yz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*objectNormal.yz;
+      `).replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float inner=min(reach,.49), outer=reach-inner;
+        transformed.y+=inner*sin(shoulder)+outer*sin(wrist);
+        transformed.z+=sign(span)*(inner*cos(shoulder)+outer*cos(wrist)-reach);
+      `)
+  }
+  const birds=new T.InstancedMesh(geometry,material,flock.length)
+  birds.frustumCulled=false
+  birds.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  parent.add(birds)
+  const pose=new T.Object3D()
+  return t=>{
+    // The lead birds crest the cliff after touchdown. Closing their path
+    // behind the towers keeps the distant flocks circling in the idle view.
+    for(let i=0;i<flock.length;i++){
+      const {rank,group,phase}=flock[i]
+      const speed=[.218,-.18,.163][group]
+      const a=(t-8.54)*speed+group*2.1-.106*Math.abs(rank)*Math.sign(speed)
+      const rx=26+rank*2.42,rz=20+rank*2.42
+      const x=rx*sin(a),z=-29-group*13+rz*cos(a)
+      const y=4.55+1.38*sin(a*2)+group*1.89+.26*rank+.113*sin(t*5.4+phase-PI)
+      const dx=rx*cos(a)*speed,dz=-rz*sin(a)*speed,dy=2.76*cos(a*2)*speed
+      pose.position.set(x,y,z)
+      pose.rotation.set(.16*cos(a)+.06*sin(phase+t),Math.atan2(-dz,dx),Math.atan2(dy,Math.hypot(dx,dz)),'YZX')
+      pose.scale.setScalar(1.03+.107*sin(phase))
+      pose.updateMatrix()
+      birds.setMatrixAt(i,pose.matrix)
+    }
+    birds.instanceMatrix.needsUpdate=true
   }
 }

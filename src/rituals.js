@@ -9,6 +9,13 @@ const {sin,cos,PI}=Math
 const smooth=T.MathUtils.smoothstep
 const ease=T.MathUtils.smootherstep
 
+function shadowSurfaces(node) {
+  if (!node.isMesh || node.material.transparent) return
+  if (node.material.isMeshStandardMaterial || node.material.isMeshLambertMaterial) {
+    node.castShadow=node.receiveShadow=true
+  }
+}
+
 // A stack of translucent banks of mist. The descending camera actually
 // crosses them, leaving the high clouds behind as the ground comes into view.
 function mist(parent) {
@@ -105,7 +112,15 @@ export class Rituals {
     this.root=new T.Group()
     scene.add(this.root)
     this.rider=createRider()
+    this.rider.root.traverse(shadowSurfaces)
     this.sun=new T.DirectionalLight()
+    this.sun.castShadow=true
+    const {shadow}=this.sun
+    shadow.mapSize.set(1536,1536)
+    Object.assign(shadow.camera,{left:-10,right:10,top:10,bottom:-10,near:1,far:46})
+    shadow.camera.updateProjectionMatrix()
+    shadow.bias=-.00035
+    shadow.normalBias=.032
     this.fill=new T.DirectionalLight(0xffebd5,1.4)
     this.fill.position.set(-2,4,3)
     this.skyLight=new T.HemisphereLight()
@@ -126,6 +141,7 @@ export class Rituals {
       const group=new T.Group()
       this.root.add(group)
       const update=ending?createSummit(group):createAltar(group)
+      group.traverse(shadowSurfaces)
       this.places[sim.phase]={group,update}
     }
     for(const [key,{group}] of Object.entries(this.places))group.visible=key===sim.phase
@@ -139,7 +155,7 @@ export class Rituals {
     if(!ending){
       fog.density=.020
       fog.color.setHex(0x29667a)
-      sun.position.set(1,4,-6)
+      sun.position.set(1,4,-6).setLength(22)
       sun.color.setHex(0x86edff)
       sun.intensity=3.4
       skyLight.color.setHex(0xb1e4ff)
@@ -167,9 +183,9 @@ export class Rituals {
       roll=.022*cos(t*.85)
       rush=launch
     }else{
-      fog.color.setHex(0x98b6cc)
-      fog.density=.013
-      sun.position.set(2,5,-8)
+      fog.color.setHex(0x769acc)
+      fog.density=.008
+      sun.position.set(2,5,-8).setLength(22)
       sun.color.setHex(0xffd59b)
       sun.intensity=2.3+1.35*smooth(t,5,9)
       skyLight.color.setHex(0xfff0d4)
@@ -186,7 +202,7 @@ export class Rituals {
       root.position.set(0,h,drop*3+1.3*(1-jump))
       update(t,.19*hop,drop*.62+hop*.41)
       // The tripod peels away to port as the traveller steps onto the rock.
-      vessel.position.set(-2*sin(PI*dissolve),1.52*jump+.66*dissolve-hop*.81,1.3*jump)
+      vessel.position.set(-2*sin(PI*dissolve)*(1-.63*narrow),1.52*jump+.66*dissolve-hop*.81,1.3*jump)
       vessel.rotation.set(0,dissolve*PI*2,dissolve*.3)
       vessel.scale.setScalar(1-dissolve)
       vessel.visible=dissolve<1
@@ -196,7 +212,8 @@ export class Rituals {
       glint.material.opacity=.44*(1-dissolve)+sin(PI*dissolve)*1.14
       camera.position.set(-4.5+7*glide-2.5*final+breathe*.34,
         9*drop+5.4-3.85*glide+1.05*final+.09*breathe,14-9.5*glide+4.5*final+2*narrow)
-      camera.lookAt(0,.98+11.1*drop+.71*(1-glide)+.37*final,-3*final)
+      camera.position.z+=1.8*(1-jump)+.5*hop+3.2*narrow*(1-final)
+      camera.lookAt(0,h+.38+.60*jump+.37*final,root.position.z-3*final)
       camera.fov=58-17*glide+8.5*final+narrow*20
       roll=-.053*(1-glide)
       rush=1-smooth(t,0,1.74)

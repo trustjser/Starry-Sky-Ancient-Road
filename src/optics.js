@@ -1,7 +1,7 @@
 // Render in linear light. Glowing objects can exceed display white, so blur the
 // excess at several physical scales before the final exposure and film curve.
 import * as T from 'three'
-import { clamp } from './voyage.js'
+import { clamp, INTRO } from './voyage.js'
 
 const vertexShader = `
 varying vec2 vUv;
@@ -17,15 +17,26 @@ const shader = (uniforms,fragmentShader)=>new T.ShaderMaterial({
 
 const skyFragment = `
 uniform sampler2D skyA, skyB;
-uniform float mixStage, ratio, roll, speed;
+uniform float mixStage, ratio, roll, speed, ritual, dawn, clockTime, scale;
 uniform vec2 drift;
 void main() {
   vec2 p=vUv-.5;
   p.x*=ratio;
   p=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*p;
   p /= vec2(1.7778,1.)*max(1.,ratio/1.7778);
-  vec2 uv=p*(.90+.07*speed)+.5+drift;
+  vec2 uv=p*scale+.5+drift;
   vec3 c=mix(texture2D(skyA,uv).rgb,texture2D(skyB,uv).rgb,mixStage);
+  if(ritual>0. || dawn>0.){
+    // Shafts and a diffraction spike originate at the actual star in the vista.
+    vec2 delta=(uv-(dawn>0.?vec2(.514,.556):vec2(.499,.72)))*vec2(1.7778,1.);
+    float r=length(delta);
+    float a=atan(delta.y,delta.x);
+    float rays=pow(.5+.5*sin(30.*a+2.*sin(17.*a+.41*clockTime)),6.);
+    rays+=pow(.5+.5*sin(11.*a+sin(2.*a-.26*clockTime)),8.);
+    float gleam=exp(-r*9.)*(.6+.45*rays)+exp(-abs(delta.y)*240.-r*5.);
+    c *= (1.-ritual*.33);
+    c += (dawn*vec3(1.,.58,.17)+ritual*vec3(.24,.93,1.))*gleam;
+  }
   gl_FragColor=vec4(c*vec3(.92,.98,1.07),1.);
 }`
 const blurFragment = `
@@ -104,7 +115,8 @@ export class Optics {
       return tex
     })
     const plane=new T.PlaneGeometry(2,2)
-    this.sky=shader({skyA:null,skyB:null,mixStage:0,ratio:1,roll:0,speed:0,drift:new T.Vector2()},skyFragment)
+    this.sky=shader({skyA:null,skyB:null,mixStage:0,ratio:1,roll:0,speed:0,
+      ritual:0,dawn:0,scale:.9,clockTime:0,drift:new T.Vector2()},skyFragment)
     const stars=new T.Mesh(plane,this.sky)
     stars.frustumCulled=false
     stars.renderOrder=-10000
@@ -137,6 +149,25 @@ export class Optics {
     sky.ratio.value=camera.aspect
     sky.roll.value=roll*.52
     sky.speed.value=clamp(speed,0,1)
+    sky.scale.value=.9+.07*sky.speed.value
+    sky.ritual.value=sky.dawn.value=0
+    if(sim.phase==='intro'||sim.phase==='win'){
+      const start=sim.phase==='intro'
+      const time=start?t:sim.arrival
+      const smooth=T.MathUtils.smoothstep
+      const blend=start?smooth(t,INTRO-1.1,INTRO):smooth(time,0,1.35)
+      sky.skyA.value=this.skies[start?3:2]
+      sky.skyB.value=this.skies[start?0:4]
+      sky.mixStage.value=blend
+      sky.ritual.value=start?1-blend:0
+      sky.dawn.value=start?0:blend*(.37+.7*smooth(time,4.8,9))
+      sky.clockTime.value=time
+      sky.scale.value=.82+.1*clamp((camera.fov-42)/17,0,1)
+      const margin=(1-sky.scale.value)*.44
+      sky.drift.value.x=-camera.position.x*.008
+      camera.updateMatrix()
+      sky.drift.value.y=clamp(camera.matrix.elements[9]*-.25,-margin,margin)
+    }
     const r=this.renderer
     r.setRenderTarget(this.color)
     r.render(scene,camera)

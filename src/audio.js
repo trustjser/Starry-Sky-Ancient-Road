@@ -20,7 +20,7 @@ const melody = [
   [[1, 72, 1.7], [3, 69, .96], [4, 67, 2.8]],
   [[0, 62, 5.8]],
 ]
-const modes = { menu: 70, paused: 62, flight: 91, dragon: 112, win: 78, loss: 59 }
+const modes = { menu: 70, paused: 62, intro: 64, flight: 91, dragon: 112, win: 78, loss: 59 }
 const gap = { hover: .09, shot: .08, hit: .085, kill: .1, orb: .07, block: .11, damage: .2 }
 const hz = n => 440 * 2 ** ((n - 69) / 12)
 const clamp = v => Math.max(0, Math.min(1, Number(v) || 0))
@@ -255,6 +255,25 @@ export class Soundscape {
       case 'hover': tone(.21, .034, 880, 990); break
       case 'click': chord([74, 81], .045, .071, .48); break
       case 'start': chord([50, 57, 62, 69, 72, 74], .082, .144, 2.4); break
+      case 'ritual':
+        chord([50, 53, 57, 62, 69], .46, .11, 2.95)
+        air(3.75, .14, 183, 1670, 2.2)
+        break
+      case 'ascend':
+        this.drum(bus, t, .235)
+        tone(3.35, .12, 73, 146, 'haze', 1.25)
+        air(3.28, .22, 160, 2700, 2.48)
+        break
+      case 'land':
+        this.drum(bus, t, .16)
+        // Inharmonic partials give the mountain bell a bronze shimmer.
+        for (const [i,f] of [146.83, 295.5, 351, 432, 597.2, 819.4, 1189].entries())
+          tone(5.2-i*.41, .13/(1+.76*i), f*1.009, f, 'sine', .008)
+        break
+      case 'dawn':
+        chord([62, 69, 74, 79, 81], .28, .087, 3.7)
+        this.air(bus, t, 3.8, .11, 1300, 370, .62, -.51)
+        break
       case 'launch':
         this.drum(bus, t, .21)
         air(1.76, .27, 270, 4600, .56)

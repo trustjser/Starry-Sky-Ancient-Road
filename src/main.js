@@ -1,6 +1,8 @@
 import { Flight } from './flight.js'
 import { Soundscape } from './audio.js'
-import { Voyage, ROUTE, stages, cooldown, clamp } from './voyage.js'
+import { Voyage, ARRIVAL, ROUTE, stages, cooldown, clamp } from './voyage.js'
+import { hazardMessage } from './hazards.js'
+import { drawDial } from './dial.js'
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
@@ -11,7 +13,9 @@ const prefs = {...defaults}
 try { Object.assign(prefs,JSON.parse(localStorage.getItem('star-road-preferences'))) } catch {}
 const touch = matchMedia('(pointer:coarse)').matches
 let flight, game, activePanel, busy=false, last=0, noticeEnd=0
+let previewEnding=false
 let keyboard = new Set(), firing, stick
+drawDial($('astrolabe'))
 const motes = $('motes').getContext('2d')
 const sparks = Array.from({length:140},()=>({
   x:Math.random(),y:Math.random(),r:0.4+Math.random()**2*1.75,v:Math.random()+0.32,angle:Math.random()*6.28
@@ -100,7 +104,8 @@ for(const b of all('button:not([data-skill])')){
   b.addEventListener('click',()=>sound.play('click'))
 }
 function mood(){
-  const current = !game?'menu': game.phase==='loss'||game.phase==='win'?game.phase: activePanel?'paused': game.dragon?'dragon':'flight'
+  const current = !game?'menu': activePanel&&game.phase!=='loss'?'paused':
+    game.dragon?'dragon':game.phase
   if(sound.mood!==current)sound.setMood(current)
 }
 function clearInput(){
@@ -116,7 +121,7 @@ function openPanel(id,title) {
   $('heading').textContent=title||({paused:'旅程暂停',settings:'游戏设置',guide:'玩法指南',unavailable:'星门未启'})[id]
   for(const section of all('#panel section')) section.hidden=section.id!==id
   $('back').hidden=['result','paused'].includes(id)
-  $('watch').hidden=!!game
+  $('visions').hidden=!!game
   $('closePanel').hidden=id==='result'
   if(!dialog.open) dialog.showModal()
   dialog.scrollTop=0
@@ -150,7 +155,8 @@ function mainMenu(){
   game=null
   closePanel()
   world.hidden=true
-  world.classList.remove('reveal')
+  world.classList.remove('reveal','ritual','quiet')
+  previewEnding=false
   home.hidden=false
   $('halt').hidden=true
   clearInput()
@@ -171,11 +177,11 @@ function report(message,duration=2.9){
   $('notice').textContent=message
   noticeEnd=game.t+duration
 }
-function result(){
-  const win=game.phase==='win', stats=game.stats
+function loss(){
+  const stats=game.stats
   $('halt').hidden=true
   $('hud').hidden=true
-  $('epilogue').textContent=win?'古路尽头，群峰破云。你已重返北斗星域。':'鼎光渐熄，归途未尽。再启五色祭坛，星门仍在彼岸。'
+  $('epilogue').textContent='鼎光渐熄，归途未尽。再启五色祭坛，星门仍在彼岸。'
   $('stats').replaceChildren()
   for(const [title,v] of [['航程',progress()+'%'],['斩敌',stats.kills],['星辉',stats.orbs],['乘棺',stats.rides]]){
     const item=document.createElement('span')
@@ -184,7 +190,7 @@ function result(){
     item.append(value,title)
     $('stats').append(item)
   }
-  openPanel('result',win?'重返北斗':'星途未竟')
+  openPanel('result','星途未竟')
 }
 const progress=()=>Math.floor(100*game.distance/ROUTE)
 const hints=touch?'拖动左侧移动　按住剑气攻击':'WASD 移动　按住空格施放剑气'
@@ -209,9 +215,15 @@ function resolveEvents(){
         report(game.stage===1?'葬星渊 · 提防眼魔放出的魔焰':'北斗天门 · 穿过最后的射线')
         break
       case 'win':
+        clearInput()
+        $('halt').hidden=true
+        $('summary').hidden=$('again').hidden=previewEnding
+        $('record').textContent='斩敌 '+game.stats.kills+'　星辉 '+game.stats.orbs+'　乘棺 '+game.stats.rides
+        flash('#fff1c9',.98,1450)
+        break
       case 'loss':
-        flash(e.name==='win'?'#fff6ca':'#410611',0.92,900)
-        result()
+        flash('#410611',0.92,900)
+        loss()
         break
     }
   }
@@ -221,12 +233,25 @@ function resolveEvents(){
 
 function drawUI(){
   const intro=game.phase==='intro'
+  const win=game.phase==='win'
   $('intro').hidden=!intro
+  $('homecoming').hidden=!win
   $('hud').hidden=game.phase!=='flight'
   const d=game.distance
   const preview=game.phase==='preview'
-  $('endPreview').hidden=!preview
+  $('endPreview').hidden=!preview&&!previewEnding
+  const showing=win && game.arrival<ARRIVAL
+  world.classList.toggle('ritual',intro||showing)
   world.classList.toggle('reveal',game.revealing||preview)
+  if(intro||win) {
+    const t=win?game.arrival:game.t
+    const inscription=$(intro?'intro':'homecoming').firstElementChild
+    const f=clamp((t-(win?5.8:.35))/1.35,0,1)
+    inscription.style.opacity=f*(intro?clamp((6.5-t)/1.4,0,1):1)
+    inscription.style.transform='translateY('+((1-f)*-15)+'px)'
+    $('skipArrival').hidden=!showing
+    $('endActions').hidden=showing
+  }
   if(game.phase!=='flight')return
   $('chapter').textContent=stages[game.stage]
   $('passed').style.width=d/ROUTE*100+'%'
@@ -239,8 +264,9 @@ function drawUI(){
   $('health').style.filter=game.hp<35?'hue-rotate(-35deg) saturate(3)':''
   const ray=game.dragon?null:game.rays[0]
   const direction=game.rays.length===2?'斜向':ray?.axis==='x'?'左右':'上下'
-  $('danger').textContent=!ray?'':ray.time<0?'宇宙射线　'+direction+'闪避或开盾　'+(-ray.time).toFixed(1):'宇宙射线'
-  $('notice').hidden=!!ray||game.t>noticeEnd
+  $('danger').dataset.type=game.hazard?.type||'ray'
+  $('danger').textContent=game.hazard?hazardMessage(game):!ray?'':ray.time<0?'宇宙射线　'+direction+'闪避或开盾　'+(-ray.time).toFixed(1):'宇宙射线'
+  $('notice').hidden=!!game.hazard||!!ray||game.t>noticeEnd
   $('timers').textContent=game.dragon?'九龙护体　'+game.dragon.toFixed(1)+' s':game.shield?'母气护体　'+game.shield.toFixed(1)+' s':game.dash?'行字秘':''
   for(const b of skillButtons) {
     const s=b.dataset.skill, timer=game.cd[s]
@@ -253,7 +279,7 @@ function drawUI(){
 }
 
 const nextFrame=()=>new Promise(r=>requestAnimationFrame(r))
-async function start(preview=false){
+async function start(preview=''){
   if(busy)return
   busy=true
   clearInput()
@@ -267,7 +293,12 @@ async function start(preview=false){
     flight.reset()
     flight.resize(prefs.quality)
     game=new Voyage()
-    if(preview){
+    previewEnding=preview==='summit'
+    if(previewEnding){
+      game.phase='win'
+      game.replayArrival()
+      resolveEvents()
+    }else if(preview){
       game.phase='preview'
       game.t=23.3
       game.distance=552
@@ -278,9 +309,9 @@ async function start(preview=false){
     drawUI()
     world.hidden=false
     home.hidden=true
-    $('halt').hidden=preview
+    $('halt').hidden=!!preview
     flight.draw(game,0,false)
-    flash('#fff2ca',0.55,840)
+    if(!previewEnding)flash('#030913',.96,1080)
     $('moveHint').innerHTML=touch?'拖动移动':innerWidth>620?'<kbd>W A S D</kbd> 移动<br><kbd>空格</kbd> 持续攻击':'方向键移动'
     mood()
   } catch(error) {
@@ -293,15 +324,20 @@ async function start(preview=false){
     last=performance.now()
   }
 }
-$('play').onclick=$('retry').onclick=()=>start()
-$('watch').onclick=()=>start(true)
+$('play').onclick=$('retry').onclick=$('again').onclick=()=>start()
+$('watch').onclick=()=>start('dragon')
+$('watchDawn').onclick=()=>start('summit')
 function endPreview(){
+  const button=previewEnding?'watchDawn':'watch'
   mainMenu()
   openPanel('guide')
-  $('watch').focus()
+  $(button).focus()
 }
 $('endPreview').onclick=endPreview
 $('skip').onclick=()=>{if(game?.phase==='intro')game.launch()}
+$('skipArrival').onclick=()=>game.skipArrival()
+$('replay').onclick=()=>game.replayArrival()
+$('scenic').onclick=()=>world.classList.add('quiet')
 
 const held=(...keys)=>keys.some(k=>keyboard.has(k))
 function controls(){
@@ -323,6 +359,17 @@ window.addEventListener('keydown',e=>{
   if(activePanel)return
   if(!game){
     if(e.code==='Enter'&&document.activeElement===document.body&&!e.repeat)start()
+    return
+  }
+  if(game.phase==='win'){
+    if(e.code==='Escape'||e.code==='Space'){
+      e.preventDefault()
+      if(e.repeat)return
+      if(world.classList.contains('quiet'))world.classList.remove('quiet')
+      else if(e.code==='Escape'&&previewEnding)endPreview()
+      else if(game.arrival<ARRIVAL)game.skipArrival()
+      else if(e.code==='Space')world.classList.add('quiet')
+    }
     return
   }
   if(game.phase==='preview'){
@@ -360,6 +407,7 @@ for(const b of skillButtons) {
   b.onclick=e=>{ if(e.detail===0&&game&&!activePanel) game.cast(b.dataset.skill) }
 }
 $('flight').onpointerdown=e=>{
+  if(game?.phase==='win')world.classList.remove('quiet')
   if(game?.phase!=='flight'||activePanel||e.button!==0)return
   if(e.pointerType==='mouse')fire(e)
   else if(!stick&&!game.revealing){

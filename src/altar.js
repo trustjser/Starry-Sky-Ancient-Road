@@ -402,7 +402,7 @@ function ground(root){
       band.position.y=.24+q*q*(9.1-i*1.36)
       band.rotation.y=(i%2?-1:1)*(.22*t+q*6.5)
       band.scale.y=smooth(q,0,.21)
-      band.material.opacity=.83*smooth(q,0,.16)
+      band.material.opacity=.52*smooth(q,0,.16)
     })
   }
 }
@@ -533,9 +533,9 @@ function ignition(root){
   return (t,p)=>{
     const gather=smooth(p,.12,.62),lift=smooth(p,.57,.9)
     const final=smooth(p,.78,.98)
-    lamp.intensity=.71+gather*6+lift*12
+    lamp.intensity=.71+gather*4+lift*7
     lamp.position.y=1.5+lift*2
-    flame.material.opacity=.12+gather*.63+lift*.6
+    flame.material.opacity=.12+gather*.41+lift*.47
     flash.material.opacity=final*2.57
     flash.position.y=2.1+lift*3
     column.visible=lift>.001
@@ -543,7 +543,7 @@ function ignition(root){
     column.position.y=14.49*column.scale.y
     column.rotation.y=.17*t
     column.material.uniforms.clock.value=t
-    column.material.uniforms.amount.value=lift*1.14+final*3.4
+    column.material.uniforms.amount.value=lift*.72+final*2.5
     points.material.opacity=.44+gather*.62
     for(let i=0;i<sparks;i++){
       const {a,r,v,start,element}=motes[i]
@@ -561,6 +561,66 @@ function ignition(root){
   }
 }
 
+// Small paper lanterns over the pass trace the wind across the valley.
+// The lowest row starts below the rim, then clears it during the camera push.
+function lanterns(root) {
+  const count=63
+  const profile=[[.26,-.58],[.31,-.53],[.43,-.13],[.46,.38],[.36,.55],[.001,.57]]
+  const shell=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),12)
+  const shade=new T.ShaderMaterial({
+    side:T.DoubleSide,
+    vertexShader:`
+      varying vec2 v;
+      void main(){
+        v=vec2(uv.x,position.y);
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 v;
+      void main(){
+        float ribs=.79+.21*smoothstep(0.,.17,abs(fract(12.*v.x)-.5));
+        float flame=exp(-6.*abs(v.y+.35));
+        vec3 paper=mix(vec3(.49,.036,.005),vec3(6.4,2.82,.42),flame);
+        float rim=1.-.68*smoothstep(.52,.56,abs(v.y));
+        gl_FragColor=vec4(paper*ribs*rim,1.);
+      }`
+  })
+  const objects=new T.InstancedMesh(shell,shade,count)
+  const halo=texture(64,c=>{
+    const g=c.createRadialGradient(32,32,0,32,32,32)
+    g.addColorStop(0,'#ffe198')
+    g.addColorStop(.18,'#ff943885')
+    g.addColorStop(.52,'#fd6d1517')
+    g.addColorStop(1,'#ff5e0000')
+    c.fillStyle=g
+    c.fillRect(0,0,64,64)
+  })
+  const light=new T.InstancedMesh(new T.PlaneGeometry(5,5),lightMat(halo,0xffb052,.96),count)
+  objects.frustumCulled=light.frustumCulled=false
+  root.add(objects,light)
+  const pivot=new T.Object3D()
+  const seeds=Array.from({length:count},(_,i)=>{
+    const r=rand(i+123)
+    const a=(i%2?-1:1)*(.22+.99*rand(i+245))
+    return {x:sin(a)*(22+53*r),y:rand(i+447)*(6+r*14)-6,z:-cos(a)*(22+53*r),
+      size:.19+.33*rand(i+87)**2,rate:.46+.72*rand(i+71)}
+  })
+  return t=>{
+    seeds.forEach(({x,y,z,size,rate},i)=>{
+      pivot.position.set(x+.59*t+sin(t*.48+i),y+t*rate,z+.72*sin(t*.61+i))
+      pivot.rotation.set(.09*cos(i+t),i+t*.19,.13*sin(i+t*.84)-.14)
+      pivot.scale.setScalar(size)
+      pivot.updateMatrix()
+      objects.setMatrixAt(i,pivot.matrix)
+      pivot.position.y-=.33*size
+      pivot.rotation.set(0,0,0)
+      pivot.updateMatrix()
+      light.setMatrixAt(i,pivot.matrix)
+    })
+    objects.instanceMatrix.needsUpdate=light.instanceMatrix.needsUpdate=true
+  }
+}
+
 export function createAltar(parentGroup){
   const root=new T.Group()
   root.name='五色祭坛'
@@ -573,7 +633,7 @@ export function createAltar(parentGroup){
   })
   chains(cast)
   cast.finish()
-  const animate=[ground(root),...elements.map((_,i)=>awaken(root,i)),ignition(root)]
+  const animate=[ground(root),...elements.map((_,i)=>awaken(root,i)),ignition(root),lanterns(root)]
   const update=(t,p=Math.min(t/10,1))=>{for(const tick of animate)tick(t,p)}
   update(0,0)
   return update
