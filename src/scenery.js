@@ -1,3 +1,4 @@
+import { sigilRing, constellations } from './sigils.js'
 import * as T from 'three'
 import { createSkyRiver } from './river.js'
 import { ROUTE, clamp } from './voyage.js'
@@ -99,12 +100,11 @@ export function astrolabe() {
         c.restore()
       }
     }
-    c.textAlign = 'center'
-    c.font = '46px STKaiti, KaiTi, serif'
-    for (const letter of '天地玄黄宇宙洪荒日月盈昃辰宿列张寒来暑往秋收冬藏金木水火土星霄汉') {
-      c.rotate(tau/32)
-      c.fillText(letter,0,-372)
-    }
+    sigilRing(c,36,388,59)
+    c.shadowBlur=2
+    c.globalAlpha=.62
+    constellations(c,229,290,8)
+    sigilRing(c,12,188,46,7)
   })
 }
 

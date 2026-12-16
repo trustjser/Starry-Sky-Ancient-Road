@@ -1,3 +1,4 @@
+import { sigil } from './sigils.js'
 // Engraved brass sky chart. Rasterize once, then rotate the whole dial slowly.
 export function drawDial(canvas) {
   const c=canvas.getContext('2d')
@@ -14,16 +15,13 @@ export function drawDial(canvas) {
   for(const r of [240,266,353,418,426,464,472,523,527,563,569,602,620,658]) {
     circle(r,r===569?4:1.6,r===418||r===620?.66:.39)
   }
-  c.font='32px STKaiti,KaiTi,serif'
-  c.textAlign='center'
-  const mansions='角亢氐房心尾箕斗牛女虚危室壁奎娄胃昴毕觜参井鬼柳星张翼轸'
   for(let i=0;i<336;i++) {
     c.rotate(tau/336)
     c.globalAlpha=i%12===0?.82:.45
     c.fillRect(-1,604,2,i%3?8:16)
     c.fillRect(-1,528,2,i%3?11:i%6?23:32)
     if(i%12)continue
-    c.fillText(mansions[i/12],0,-486)
+    sigil(c,i/12,0,-498,36,38)
     c.fillRect(-1,418,2,104)
     c.save()
     c.translate(0,640)

@@ -28,14 +28,14 @@ void main() {
   vec3 c=mix(texture2D(skyA,uv).rgb,texture2D(skyB,uv).rgb,mixStage);
   if(ritual>0.){
     // Shafts and a diffraction spike originate at the actual star in the vista.
-    vec2 delta=(uv-vec2(.499,.72))*vec2(1.7778,1.);
+    vec2 delta=(uv-vec2(.779,.702))*vec2(1.7778,1.);
     float r=length(delta);
     float a=atan(delta.y,delta.x);
     float rays=pow(.5+.5*sin(30.*a+2.*sin(17.*a+.41*clockTime)),6.);
     rays+=pow(.5+.5*sin(11.*a+sin(2.*a-.26*clockTime)),8.);
     float gleam=exp(-r*9.)*(.6+.45*rays)+exp(-abs(delta.y)*240.-r*5.);
-    c *= (1.-ritual*.33);
-    c += ritual*vec3(.24,.93,1.)*gleam;
+    c *= (1.-ritual*.12);
+    c += ritual*vec3(1.,.55,.21)*gleam*.63;
   }
   if(dawn>0.){
     // Restrained atmospheric solar breath & subtle anamorphic horizon streak

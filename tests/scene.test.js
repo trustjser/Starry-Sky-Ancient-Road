@@ -27,6 +27,34 @@ test('the procession has nine independent moving skeletons and finite chain tran
   assert.ok(heads.every((h,i)=>h.position.distanceTo(start[i])>.1))
 })
 
+test('dragon sculpture equips UV-mapped PBR scale normal/roughness maps, rich anatomy and true forged stadium chain links', () => {
+  const { root, update } = createDragons()
+  update(12.4)
+  const skinned = []
+  root.traverse(node => {
+    if (node.isSkinnedMesh) skinned.push(node)
+  })
+  assert.equal(skinned.length, 18, 'expected 9 dragons x 2 skinned passes (hide + ember firelight)')
+
+  const hideMesh = skinned[0]
+  const { position, normal, uv } = hideMesh.geometry.attributes
+  assert.ok(uv && uv.count === position.count, 'expected UV attribute on dragon geometry for tangent-space PBR normal mapping')
+  assert.ok(uv.array.every(Number.isFinite) && normal.array.every(Number.isFinite))
+  assert.ok(position.count > 25000, `expected high-detail dragon sculpt (>25k shared vertices), got ${position.count}`)
+  assert.ok(hideMesh.material.normalMap && hideMesh.material.roughnessMap, 'expected procedural PBR normalMap and roughnessMap on dragon hide')
+
+  // Verify forged chain links have elongated stadium geometry natively rather than 8x non-uniform torus stretching
+  const chains = root.children.find(o => o.isInstancedMesh)
+  chains.geometry.computeBoundingBox()
+  const size = new Vector3()
+  chains.geometry.boundingBox.getSize(size)
+  assert.ok(size.y / size.x > 1.55, `expected elongated stadium chain-link geometry, got aspect ${(size.y / size.x).toFixed(2)}`)
+  const m = chains.instanceMatrix.array
+  const sx = Math.hypot(m[0], m[1], m[2])
+  const sy = Math.hypot(m[4], m[5], m[6])
+  assert.ok(sy / sx < 2.2, `expected proportional chain-link instance scaling without 8x ribbon distortion, got ${(sy / sx).toFixed(2)}`)
+})
+
 test('rider and both beasts animate without invalid vertices or pose transforms',()=>{
   for(const model of [createRider(),createBeast('wyvern'),createBeast('eye')]){
     for(const args of [[.1,0,0],[3.1,1,.25],[6.2,0,1]]){

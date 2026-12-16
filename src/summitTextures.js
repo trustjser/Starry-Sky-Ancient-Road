@@ -1,3 +1,4 @@
+import { sigilRing } from './sigils.js'
 import * as T from 'three'
 
 const { sin, cos, PI, pow, hypot, abs, max, min, sqrt } = Math
@@ -627,14 +628,7 @@ export function createDipperRuneMap() {
     c.restore()
   }
 
-  const chronicle = '天枢天璇天玑天权玉衡开阳摇光北斗七星万古长明东荒仙域道归星海乾坤玄黄'
-  c.font = '28px "STKaiti", "KaiTi", "Kaiti SC", serif'
-  for (let i = 0; i < chronicle.length; i++) {
-    c.save()
-    c.rotate((i / chronicle.length) * TAU)
-    c.fillText(chronicle[i], 0, -284)
-    c.restore()
-  }
+  sigilRing(c,32,284,48)
 
   for (let i = 0; i < 72; i++) {
     c.save()

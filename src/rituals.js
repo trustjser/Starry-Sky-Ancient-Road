@@ -66,8 +66,8 @@ function mist(parent) {
         if(!c.visible)return
         const a=2.4*i, d=14+5*sin(i)
         c.position.set(cos(a)*d+4*sin(t*.2+i),sin(i*24)*1.05-.36+sin(t*.64+i)*.22,sin(a)*d)
-        c.material.color.setHex(0x7de5f6)
-        c.material.opacity=.33
+        c.material.color.setHex(0x699ad0)
+        c.material.opacity=.23
         return
       }
       c.visible=true
@@ -175,7 +175,7 @@ export class Rituals {
       this.places[sim.phase]={group,update}
     }
     for(const [key,{group}] of Object.entries(this.places))group.visible=key===sim.phase
-    this.places[sim.phase].update(t,Math.min(1,t/(ending?ARRIVAL:INTRO)))
+    const progress=Math.min(1,t/(ending?ARRIVAL:INTRO))
     this.mist(t,ending)
     this.dust(t,ending)
     const {root,vessel,traveler,update}=this.rider
@@ -183,41 +183,44 @@ export class Rituals {
     const fog=this.scene.fog
     let roll, rush
     if(!ending){
-      fog.density=.020
-      fog.color.setHex(0x29667a)
-      sun.position.set(1,4,-6).setLength(22)
-      sun.color.setHex(0x86edff)
-      sun.intensity=3.4
+      fog.density=.016
+      fog.color.setHex(0x225178)
+      sun.position.set(4,4.1,-6).setLength(22)
+      sun.color.setHex(0xc3e5ff)
+      sun.intensity=4.35
       if(this.fill){
-        this.fill.color.setHex(0xffebd5)
-        this.fill.intensity=1.4
-        this.fill.position.set(-2,4,3)
+        this.fill.color.setHex(0xffdeb7)
+        this.fill.intensity=1.68
+        this.fill.position.set(-4,2,4)
       }
-      skyLight.color.setHex(0xb1e4ff)
-      skyLight.groundColor.setHex(0x89533e)
-      skyLight.intensity=1.03
-      const push=ease(t,-1.2,6.25)
+      skyLight.color.setHex(0x9dcfff)
+      skyLight.groundColor.setHex(0x70412c)
+      skyLight.intensity=.93
+      const push=ease(t,-.8,5.84)
       const rise=ease(t,6.45,9.3)
       const launch=smooth(t,8.45,INTRO)
       const turn=smooth(t,.1,8.5)
-      const height=1.32+sin(t*2.4)*.047+2.65*rise+launch*13
+      const height=1.222+(.075+.039*sin(t*2.4))*smooth(t,3.4,6.6)+2.65*rise+launch*13
+      this.places.intro.update(t,progress,height)
       root.position.set(0,height,-launch*8)
       vessel.position.set(0,0,0)
       vessel.rotation.set(0,0,0)
       vessel.visible=true
       vessel.scale.setScalar(1)
-      update(t,0,rise,0,0)
+      update(t,0,rise,0,0,(1-.59*narrow)*(1-.83*launch))
       traveler.scale.setScalar(1)
       glint.position.copy(root.position)
       glint.position.y-=.98
-      glint.material.opacity=.25+rise
-      const arc=-4.1+9.1*turn-5*ease(t,6,9.3)
-      camera.position.set(arc,6.3-4.43*push+3.58*rise+launch*9,13-7.25*push+rise*5+narrow*3)
-      camera.lookAt(0,1.2+push*.8+3.12*rise+launch*12,-.95+push*.95-launch*12)
-      camera.fov=51-8*push+rise*12+launch*10+narrow*18
-      roll=.022*cos(t*.85)
+      glint.material.opacity=.21+rise*.82
+      const arc=-3.56+5.07*turn-1.5*ease(t,6,9.3)
+      camera.position.set(arc,6.78-5.27*push+3.48*rise+launch*9,11.84-5.63*push+rise*4.6+narrow*3.8)
+      const offset=(.69+.46*push)*(1-rise)*(1-narrow)
+      camera.lookAt(-offset,1.05+push*.63+3.38*rise+launch*12,-.86+push*.86-launch*12)
+      camera.fov=51-8.5*push+rise*12+launch*10+narrow*21
+      roll=.017*cos(t*.85)
       rush=launch
     }else{
+      this.places.win.update(t,progress)
       fog.color.setHex(0x6e94bf)
       fog.density=.0068
       sun.position.set(2.2,4.4,-10.5).setLength(24)
