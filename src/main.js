@@ -1,0 +1,413 @@
+import { Flight } from './flight.js'
+import { Soundscape } from './audio.js'
+import { Voyage, ROUTE, stages, cooldown, clamp } from './voyage.js'
+
+const $ = id => document.getElementById(id)
+const all = selector => [...document.querySelectorAll(selector)]
+const skillButtons = all('[data-skill]')
+const home = $('home'), world = $('world'), dialog = $('panel'), sound = new Soundscape()
+const defaults = {music:60,effects:75,muted:false,quality:'normal',shake:true}
+const prefs = {...defaults}
+try { Object.assign(prefs,JSON.parse(localStorage.getItem('star-road-preferences'))) } catch {}
+const touch = matchMedia('(pointer:coarse)').matches
+let flight, game, activePanel, busy=false, last=0, noticeEnd=0
+let keyboard = new Set(), firing, stick
+const motes = $('motes').getContext('2d')
+const sparks = Array.from({length:140},()=>({
+  x:Math.random(),y:Math.random(),r:0.4+Math.random()**2*1.75,v:Math.random()+0.32,angle:Math.random()*6.28
+}))
+function menuParticles(t) {
+  const {width:w,height:h}=motes.canvas
+  motes.clearRect(0,0,w,h)
+  motes.fillStyle='#ffcf7e'
+  motes.shadowColor='#ff9e35'
+  motes.shadowBlur=7
+  for(const s of sparks) {
+    const y=1-(s.y+t*s.v*0.033)%1
+    const x=s.x+Math.sin(t*0.54+s.angle)*0.042
+    motes.globalAlpha=(0.38+0.34*Math.sin(t*2+s.angle))*Math.min(1,y*2.8)
+    motes.beginPath()
+    motes.ellipse(x*w,y*h,s.r*0.6,s.r,-0.32,0,Math.PI*2)
+    motes.fill()
+  }
+}
+function resize(){
+  motes.canvas.width=innerWidth
+  motes.canvas.height=innerHeight
+  if(flight){
+    flight.resize(prefs.quality)
+    if(game && activePanel) flight.draw(game,0,false)
+  }
+}
+window.addEventListener('resize',resize)
+resize()
+
+function save(){
+  try { localStorage.setItem('star-road-preferences',JSON.stringify(prefs)) } catch {}
+}
+function icon(id, symbol, label){
+  $(id).querySelector('use').setAttribute('href','#'+symbol)
+  $(id).setAttribute('aria-label',label)
+  $(id).title=label
+}
+function volume(){
+  const gain=prefs.muted?0:0.01
+  sound.setVolume(prefs.music*gain,prefs.effects*gain)
+  icon('audio',prefs.muted?'mute':'sound',prefs.muted?'开启声音':'静音')
+  $('audio').setAttribute('aria-pressed',String(prefs.muted))
+  for(const id of ['music','effects']){
+    $(id).value = prefs[id]
+    $(id).nextElementSibling.value=prefs[id]+'%'
+  }
+}
+for(const id of ['music','effects']){
+  $(id).oninput=()=>{
+    prefs[id]=Number($(id).value)
+    prefs.muted=false
+    save()
+    volume()
+  }
+  $(id).onchange=()=>sound.play('click')
+}
+$('quality').value=prefs.quality
+$('quality').onchange=e=>{
+  prefs.quality=e.target.value
+  save()
+  if(flight) {
+    flight.resize(prefs.quality)
+    if(game)flight.draw(game,0,false)
+  }
+}
+$('shake').checked=prefs.shake
+$('shake').onchange=e=>{prefs.shake=e.target.checked;save()}
+$('audio').onclick=()=>{
+  prefs.muted=!prefs.muted
+  volume()
+  save()
+}
+volume()
+$('full').hidden=!document.fullscreenEnabled
+$('full').onclick=async()=>{
+  try {
+    if(document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch { $('full').hidden=true }
+}
+document.addEventListener('fullscreenchange',()=>icon('full',document.fullscreenElement?'shrink':'expand',document.fullscreenElement?'退出全屏':'全屏'))
+document.addEventListener('pointerdown',()=>sound.unlock(),true)
+for(const b of all('button:not([data-skill])')){
+  b.addEventListener('pointerenter',()=>sound.play('hover'))
+  b.addEventListener('click',()=>sound.play('click'))
+}
+function mood(){
+  const current = !game?'menu': game.phase==='loss'||game.phase==='win'?game.phase: activePanel?'paused': game.dragon?'dragon':'flight'
+  if(sound.mood!==current)sound.setMood(current)
+}
+function clearInput(){
+  keyboard.clear()
+  firing=null
+  stick=null
+  $('joystick').hidden=true
+}
+function openPanel(id,title) {
+  clearInput()
+  activePanel=id
+  mood()
+  $('heading').textContent=title||({paused:'旅程暂停',settings:'游戏设置',guide:'玩法指南',unavailable:'星门未启'})[id]
+  for(const section of all('#panel section')) section.hidden=section.id!==id
+  $('back').hidden=['result','paused'].includes(id)
+  $('watch').hidden=!!game
+  $('closePanel').hidden=id==='result'
+  if(!dialog.open) dialog.showModal()
+  dialog.scrollTop=0
+  $(id==='paused'?'resume':id==='result'?'retry':'closePanel').focus({preventScroll:true})
+}
+function closePanel(){
+  activePanel=null
+  dialog.close()
+  last=performance.now()
+  mood()
+}
+function back(){
+  if(activePanel==='result') return
+  if(game && activePanel!=='paused') openPanel('paused')
+  else closePanel()
+}
+function pause(){
+  if(!busy && game && !activePanel && (game.phase==='flight'||game.phase==='intro')) openPanel('paused')
+}
+dialog.oncancel=e=>{e.preventDefault();back()}
+dialog.addEventListener('click',e=>{
+  if(e.target!==dialog)return
+  const r=dialog.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)back()
+})
+$('closePanel').onclick=$('back').onclick=back
+$('halt').onclick=pause
+$('resume').onclick=closePanel
+for (const b of all('[data-open]')) b.onclick=()=>openPanel(b.dataset.open)
+function mainMenu(){
+  game=null
+  closePanel()
+  world.hidden=true
+  world.classList.remove('reveal')
+  home.hidden=false
+  $('halt').hidden=true
+  clearInput()
+}
+for (const b of all('[data-home]')) b.onclick=mainMenu
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) { clearInput();pause() }
+})
+window.addEventListener('blur',()=>{ clearInput();pause() })
+
+function flash(color,opacity=0.5,duration=520){
+  const el=$('flash')
+  el.style.background=color
+  el.animate([{opacity},{opacity:0}],{duration,easing:'ease-out'})
+  el.style.opacity=0
+}
+function report(message,duration=2.9){
+  $('notice').textContent=message
+  noticeEnd=game.t+duration
+}
+function result(){
+  const win=game.phase==='win', stats=game.stats
+  $('halt').hidden=true
+  $('hud').hidden=true
+  $('epilogue').textContent=win?'古路尽头，群峰破云。你已重返北斗星域。':'鼎光渐熄，归途未尽。再启五色祭坛，星门仍在彼岸。'
+  $('stats').replaceChildren()
+  for(const [title,v] of [['航程',progress()+'%'],['斩敌',stats.kills],['星辉',stats.orbs],['乘棺',stats.rides]]){
+    const item=document.createElement('span')
+    const value=document.createElement('b')
+    value.textContent=v
+    item.append(value,title)
+    $('stats').append(item)
+  }
+  openPanel('result',win?'重返北斗':'星途未竟')
+}
+const progress=()=>Math.floor(100*game.distance/ROUTE)
+const hints=touch?'拖动左侧移动　按住剑气攻击':'WASD 移动　按住空格施放剑气'
+function resolveEvents(){
+  for(const e of game.events){
+    sound.play(e.name==='stage'?'launch':e.name)
+    flight.effect(e)
+    switch(e.name){
+      case 'launch':
+        flash('#fff5ce',0.95,850)
+        report(hints,5)
+        break
+      case 'damage':
+        flash('radial-gradient(transparent 22%, #ff1b0b)',0.9)
+        break
+      case 'dragon':
+        flash('#ffbf54',0.7,680)
+        report('奇遇 · 九龙拉棺　无敌疾行')
+        break
+      case 'stage':
+        flash('#fff2cd',0.75,830)
+        report(game.stage===1?'葬星渊 · 提防眼魔放出的魔焰':'北斗天门 · 穿过最后的射线')
+        break
+      case 'win':
+      case 'loss':
+        flash(e.name==='win'?'#fff6ca':'#410611',0.92,900)
+        result()
+        break
+    }
+  }
+  game.events.length=0
+  mood()
+}
+
+function drawUI(){
+  const intro=game.phase==='intro'
+  $('intro').hidden=!intro
+  $('hud').hidden=game.phase!=='flight'
+  const d=game.distance
+  const preview=game.phase==='preview'
+  $('endPreview').hidden=!preview
+  world.classList.toggle('reveal',game.revealing||preview)
+  if(game.phase!=='flight')return
+  $('chapter').textContent=stages[game.stage]
+  $('passed').style.width=d/ROUTE*100+'%'
+  $('percent').textContent=progress()+'%'
+  $('kills').textContent=game.stats.kills
+  $('orbs').textContent=game.stats.orbs
+  $('mount').textContent=game.dragon?'九龙拉棺':'万物母气鼎'
+  $('hp').textContent=game.hp+' / 100'
+  $('health').style.width=game.hp+'%'
+  $('health').style.filter=game.hp<35?'hue-rotate(-35deg) saturate(3)':''
+  const ray=game.dragon?null:game.rays[0]
+  const direction=game.rays.length===2?'斜向':ray?.axis==='x'?'左右':'上下'
+  $('danger').textContent=!ray?'':ray.time<0?'宇宙射线　'+direction+'闪避或开盾　'+(-ray.time).toFixed(1):'宇宙射线'
+  $('notice').hidden=!!ray||game.t>noticeEnd
+  $('timers').textContent=game.dragon?'九龙护体　'+game.dragon.toFixed(1)+' s':game.shield?'母气护体　'+game.shield.toFixed(1)+' s':game.dash?'行字秘':''
+  for(const b of skillButtons) {
+    const s=b.dataset.skill, timer=game.cd[s]
+    const cooling=s!=='shot'&&timer>0
+    b.style.setProperty('--cd',timer/cooldown[s]*100+'%')
+    b.classList.toggle('cooling',cooling)
+    b.classList.toggle('active',!!game[s]||(s==='shot'&&timer>0.08))
+    b.querySelector('em').textContent=cooling?timer.toFixed(1):''
+  }
+}
+
+const nextFrame=()=>new Promise(r=>requestAnimationFrame(r))
+async function start(preview=false){
+  if(busy)return
+  busy=true
+  clearInput()
+  closePanel()
+  $('preparing').hidden=false
+  sound.play('start')
+  try {
+    await nextFrame()
+    await nextFrame()
+    flight ??= new Flight($('flight'))
+    flight.reset()
+    flight.resize(prefs.quality)
+    game=new Voyage()
+    if(preview){
+      game.phase='preview'
+      game.t=23.3
+      game.distance=552
+      game.speed=42.9
+      game.board()
+    }
+    noticeEnd=0
+    drawUI()
+    world.hidden=false
+    home.hidden=true
+    $('halt').hidden=preview
+    flight.draw(game,0,false)
+    flash('#fff2ca',0.55,840)
+    $('moveHint').innerHTML=touch?'拖动移动':innerWidth>620?'<kbd>W A S D</kbd> 移动<br><kbd>空格</kbd> 持续攻击':'方向键移动'
+    mood()
+  } catch(error) {
+    console.error(error)
+    mainMenu()
+    openPanel('unavailable')
+  } finally {
+    $('preparing').hidden=true
+    busy=false
+    last=performance.now()
+  }
+}
+$('play').onclick=$('retry').onclick=()=>start()
+$('watch').onclick=()=>start(true)
+function endPreview(){
+  mainMenu()
+  openPanel('guide')
+  $('watch').focus()
+}
+$('endPreview').onclick=endPreview
+$('skip').onclick=()=>{if(game?.phase==='intro')game.launch()}
+
+const held=(...keys)=>keys.some(k=>keyboard.has(k))
+function controls(){
+  return {
+    x:stick?.x??(Number(held('ArrowRight','KeyD'))-Number(held('ArrowLeft','KeyA'))),
+    y:stick?.y??(Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS'))),
+    shot:firing!=null||held('Space','KeyJ')
+  }
+}
+const castKey={ShiftLeft:'dash',ShiftRight:'dash',KeyE:'shield',Space:'shot',KeyJ:'shot'}
+window.addEventListener('keydown',e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||busy)return
+  if(!e.repeat)sound.unlock()
+  if(activePanel==='paused'&&e.code==='KeyP'&&!e.repeat){
+    e.preventDefault()
+    closePanel()
+    return
+  }
+  if(activePanel)return
+  if(!game){
+    if(e.code==='Enter'&&document.activeElement===document.body&&!e.repeat)start()
+    return
+  }
+  if(game.phase==='preview'){
+    if(e.code==='Escape'){
+      e.preventDefault()
+      endPreview()
+    }
+    return
+  }
+  if(e.code==='Escape'||e.code==='KeyP'){
+    if(!e.repeat){e.preventDefault();pause()}
+    return
+  }
+  if(!castKey[e.code]&&!['ArrowLeft','ArrowUp','ArrowRight','ArrowDown','KeyW','KeyS','KeyD','KeyA'].includes(e.code))return
+  e.preventDefault()
+  if(e.repeat)return
+  keyboard.add(e.code)
+  if(game.phase==='intro'&&e.code==='Space')game.launch()
+  else if(castKey[e.code])game.cast(castKey[e.code])
+})
+window.addEventListener('keyup',e=>keyboard.delete(e.code))
+
+function fire(e) {
+  firing=e.pointerId
+  game.cast('shot')
+}
+for(const b of skillButtons) {
+  b.onpointerdown=e=>{
+    if(!game||activePanel||e.button!==0)return
+    e.preventDefault()
+    const s=b.dataset.skill
+    if(s==='shot')fire(e)
+    else game.cast(s)
+  }
+  b.onclick=e=>{ if(e.detail===0&&game&&!activePanel) game.cast(b.dataset.skill) }
+}
+$('flight').onpointerdown=e=>{
+  if(game?.phase!=='flight'||activePanel||e.button!==0)return
+  if(e.pointerType==='mouse')fire(e)
+  else if(!stick&&!game.revealing){
+    stick={id:e.pointerId,startX:e.clientX,startY:e.clientY,x:0,y:0}
+    const joy=$('joystick')
+    joy.hidden=false
+    joy.style.left=e.clientX+'px'
+    joy.style.top=e.clientY+'px'
+    joy.firstElementChild.style.transform=''
+  }
+}
+window.addEventListener('pointermove',e=>{
+  if(stick?.id!==e.pointerId)return
+  const dx=e.clientX-stick.startX,dy=e.clientY-stick.startY
+  const factor=Math.max(37,Math.hypot(dx,dy))
+  stick.x=dx/factor
+  stick.y=-dy/factor
+  $('joystick').firstElementChild.style.transform='translate('+stick.x*36+'px,'+-stick.y*36+'px)'
+})
+function release(e) {
+  if(e.pointerId===firing)firing=null
+  if(e.pointerId===stick?.id){stick=null;$('joystick').hidden=true}
+}
+window.addEventListener('pointerup',release)
+window.addEventListener('pointercancel',release)
+
+function loop(now) {
+  const dt=clamp((now-last)/1000,0,0.12)
+  last=now
+  if(!activePanel && !busy && !document.hidden){
+    if(!game) menuParticles(now/1000)
+    else if(game.phase==='preview'){
+      game.dragon=Math.max(0,game.dragon-dt)
+      game.t+=dt
+      game.distance+=dt*game.speed
+      if(game.dragon>0){
+        resolveEvents()
+        flight.draw(game,dt,prefs.shake)
+      } else endPreview()
+    } else {
+      const input=controls()
+      const steps=Math.max(1,Math.ceil(dt*75))
+      for(let i=0;i<steps;i++)game.tick(dt/steps,input)
+      resolveEvents()
+      drawUI()
+      flight.draw(game,dt,prefs.shake)
+    }
+  }
+  requestAnimationFrame(loop)
+}
+requestAnimationFrame(loop)

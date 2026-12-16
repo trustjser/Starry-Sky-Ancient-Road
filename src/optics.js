@@ -1,0 +1,168 @@
+// Render in linear light. Glowing objects can exceed display white, so blur the
+// excess at several physical scales before the final exposure and film curve.
+import * as T from 'three'
+import { clamp } from './voyage.js'
+
+const vertexShader = `
+varying vec2 vUv;
+void main() {
+  vUv=uv;
+  gl_Position=vec4(position.xy,1.,1.);
+}`
+const shader = (uniforms,fragmentShader)=>new T.ShaderMaterial({
+  uniforms:Object.fromEntries(Object.entries(uniforms).map(([k,value])=>[k,{value}])),
+  vertexShader,fragmentShader:'varying vec2 vUv;\n'+fragmentShader,
+  depthWrite:false,depthTest:false
+})
+
+const skyFragment = `
+uniform sampler2D skyA, skyB;
+uniform float mixStage, ratio, roll, speed;
+uniform vec2 drift;
+void main() {
+  vec2 p=vUv-.5;
+  p.x*=ratio;
+  p=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*p;
+  p /= vec2(1.7778,1.)*max(1.,ratio/1.7778);
+  vec2 uv=p*(.90+.07*speed)+.5+drift;
+  vec3 c=mix(texture2D(skyA,uv).rgb,texture2D(skyB,uv).rgb,mixStage);
+  gl_FragColor=vec4(c*vec3(.92,.98,1.07),1.);
+}`
+const blurFragment = `
+uniform vec2 direction;
+uniform float cutoff;
+uniform sampler2D source;
+void main() {
+  vec3 c=texture2D(source,vUv).rgb*.227027;
+  vec2 d=direction*1.384615;
+  c+=(texture2D(source,vUv+d).rgb+texture2D(source,vUv-d).rgb)*.316216;
+  d=direction*3.230769;
+  c+=(texture2D(source,vUv+d).rgb+texture2D(source,vUv-d).rgb)*.07027;
+  float l=max(c.r,max(c.g,c.b));
+  c*=mix(1.,smoothstep(.55,1.55,l),cutoff);
+  gl_FragColor=vec4(min(c,vec3(6.)),1.);
+}`
+const finalFragment = `
+uniform sampler2D source, closeGlow, midGlow, diffusion;
+uniform float speed, t, surge, edge, chroma;
+uniform vec2 px;
+float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
+vec3 film(vec3 v){
+  v=max(v,vec3(0.));
+  return clamp((v*(2.51*v+.03))/(v*(2.43*v+.59)+.14),0.,1.);
+}
+void main(){
+  vec2 q=vUv-vec2(.5,.56);
+  float r=length(q);
+  float wave=sin(36.*r+t*9.)*surge*.009;
+  vec2 uv=vUv+q*wave;
+  vec2 offset=q*pow(r,2.)*(.003+speed*.019+surge*.022)*chroma;
+  vec3 c=vec3(texture2D(source,uv+offset).r,texture2D(source,uv).g,texture2D(source,uv-offset).b);
+  if(speed>.02){
+    vec2 d=q*r*.037*speed;
+    vec3 m=vec3(0.);
+    for(int i=1;i<=5;i++)m+=texture2D(source,uv-d*float(i)).rgb;
+    c=mix(c,m*.2,smoothstep(.12,.62,r)*speed*.84);
+  }
+  vec3 g=texture2D(closeGlow,uv).rgb*.29+texture2D(midGlow,uv).rgb*.25+texture2D(diffusion,uv).rgb*.34;
+  vec3 horizontal=vec3(0.);
+  for(int i=1;i<5;i++) {
+    vec2 stepX=vec2(float(i)*.019,0.);
+    horizontal+=(texture2D(midGlow,uv+stepX).rgb+texture2D(midGlow,uv-stepX).rgb)*(.045-float(i)*.008);
+  }
+  c += (g+horizontal)*(.9+surge*.68);
+  c *= 1.-edge*smoothstep(.26,.79,length(vUv-.5));
+  c = film(c*.92);
+  float y=dot(c,vec3(.2126,.7152,.0722));
+  c=mix(vec3(y),c,1.06);
+  c=mix(c,c*vec3(.96,1.02,1.03)+vec3(.001,.003,.008),1.-smoothstep(0.,.42,y));
+  c+=(hash(gl_FragCoord.xy+floor(t*24.))-.5)*.002;
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+}`
+
+export class Optics {
+  constructor(renderer,scene) {
+    this.renderer=renderer
+    const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
+    const target=depthBuffer=>new T.WebGLRenderTarget(1,1,{
+      type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer
+    })
+    this.color=target(true)
+    this.pyramid=Array.from({length:3},()=>[target(false),target(false)])
+    this.blur=shader({source:null,cutoff:0,direction:new T.Vector2()},blurFragment)
+    this.composite=shader({
+      source:this.color.texture,closeGlow:this.pyramid[0][1].texture,
+      midGlow:this.pyramid[1][1].texture,diffusion:this.pyramid[2][1].texture,
+      t:0,speed:0,surge:0,edge:0.48,chroma:1
+    },finalFragment)
+    this.skies=Array.from(document.querySelectorAll('#sky img'),img=>{
+      const tex=new T.Texture(img)
+      tex.colorSpace=T.SRGBColorSpace
+      if(img.complete)tex.needsUpdate=true
+      else img.addEventListener('load',()=>{tex.needsUpdate=true},{once:true})
+      return tex
+    })
+    const plane=new T.PlaneGeometry(2,2)
+    this.sky=shader({skyA:null,skyB:null,mixStage:0,ratio:1,roll:0,speed:0,drift:new T.Vector2()},skyFragment)
+    const stars=new T.Mesh(plane,this.sky)
+    stars.frustumCulled=false
+    stars.renderOrder=-10000
+    scene.add(stars)
+    this.screen=new T.Mesh(plane,this.composite)
+    this.screen.frustumCulled=false
+    this.lens=new T.OrthographicCamera()
+  }
+  resize(quality) {
+    const {width,height}=this.renderer.domElement
+    const samples=quality==='high'?Math.min(this.renderer.capabilities.maxSamples,4):0
+    if(this.color.samples!==samples){
+      this.color.dispose()
+      this.color.samples=samples
+    }
+    this.color.setSize(width,height)
+    this.pyramid.forEach((pair,i)=>{
+      const scale=(quality==='low'?4:2)*2**i
+      pair.forEach(rt=>rt.setSize(Math.ceil(width/scale),Math.ceil(height/scale)))
+    })
+  }
+  draw(scene,camera,sim,speed,surge,roll,yaw) {
+    const sky=this.sky.uniforms
+    const {distance:d,t,x,y}=sim
+    const i=d<1700?0:1
+    sky.skyA.value=this.skies[i]
+    sky.skyB.value=this.skies[i+1]
+    sky.mixStage.value=T.MathUtils.smoothstep(d,900+1000*i,1010+1000*i)
+    sky.drift.value.set(x*.002+Math.sin(yaw)*.039+Math.sin(t*.12)*.01,-y*.003+Math.sin(t*.18)*.008)
+    sky.ratio.value=camera.aspect
+    sky.roll.value=roll*.52
+    sky.speed.value=clamp(speed,0,1)
+    const r=this.renderer
+    r.setRenderTarget(this.color)
+    r.render(scene,camera)
+    const screen=this.screen
+    screen.material=this.blur
+    let src=this.color
+    for(const [a,b] of this.pyramid){
+      const u=this.blur.uniforms
+      u.source.value=src.texture
+      u.direction.value.set(1/a.width,0)
+      u.cutoff.value=src===this.color?1:0
+      r.setRenderTarget(a)
+      r.render(screen,this.lens)
+      u.source.value=a.texture
+      u.direction.value.set(0,1/b.height)
+      u.cutoff.value=0
+      r.setRenderTarget(b)
+      r.render(screen,this.lens)
+      src=b
+    }
+    screen.material=this.composite
+    const lens=this.composite.uniforms
+    lens.speed.value=speed
+    lens.surge.value=surge
+    lens.t.value=t
+    r.setRenderTarget(null)
+    r.render(screen,this.lens)
+  }
+}
