@@ -16,54 +16,84 @@ function shadowSurfaces(node) {
   }
 }
 
-// A stack of translucent banks of mist. The descending camera actually
-// crosses them, leaving the high clouds behind as the ground comes into view.
+// Layered volumetric cloud sea: high clouds part during descent, sunlit golden crests
+// skim the cliff rim, and cool azure valley mist fills the deep chasm below.
 function mist(parent) {
-  const map=texture(384,(c,n)=>{
-    const fog=c.createRadialGradient(n/2,n/2,0,n/2,n/2,n*.5)
+  const map=texture(512,(c,n)=>{
+    const fog=c.createRadialGradient(n/2,n/2,0,n/2,n/2,n*.49)
     fog.addColorStop(0,'#fff')
-    fog.addColorStop(.53,'#ffffff95')
+    fog.addColorStop(.46,'#ffffffb0')
+    fog.addColorStop(.78,'#ffffff38')
     fog.addColorStop(1,'#ffffff00')
     c.fillStyle=fog
     c.fillRect(0,0,n,n)
     c.globalCompositeOperation='source-atop'
     const tile=document.createElement('canvas')
     const brush=tile.getContext('2d')
-    for(let k=6;k<=192;k*=2) {
+    for(let k=8;k<=256;k*=2) {
       tile.width=tile.height=k
       const pixels=brush.createImageData(k,k)
       for(let i=0;i<pixels.data.length;i+=4) {
-        const v=Math.random()**1.7*255
+        const v=Math.random()**1.55*255
         pixels.data.set([v,v,v,255],i)
       }
       brush.putImageData(pixels,0,0)
-      c.globalAlpha=1.5/Math.log2(k)
+      c.globalAlpha=1.42/Math.log2(k)
       c.drawImage(tile,0,0,n,n)
     }
     c.globalAlpha=1
     const pixels=c.getImageData(0,0,n,n)
     const p=pixels.data
     for(let i=0;i<p.length;i+=4) {
-      p[i+3]*=smooth(p[i],32,185)
+      p[i+3]*=smooth(p[i],34,192)
       p[i]=p[i+1]=p[i+2]=255
     }
     c.putImageData(pixels,0,0)
   })
-  const clouds=Array.from({length:21},(_,i)=>{
+  const clouds=Array.from({length:32},(_,i)=>{
     const cloud=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,fog:false}))
-    cloud.material.rotation=sin(i)*.13
-    cloud.scale.set(24+12*cos(i*4),4+sin(i*13),1)
+    cloud.material.rotation=sin(i*1.7)*.11
+    const wide=i>=20?30+14*cos(i*3):24+11*cos(i*4)
+    const tall=i>=20?5.5+1.8*sin(i*7):4.2+1.2*sin(i*13)
+    cloud.scale.set(wide,tall,1)
     parent.add(cloud)
     return cloud
   })
   return (t,ending)=>{
     clouds.forEach((c,i)=>{
-      const high=ending && i<7
-      const a=2.4*i, d=high?5:14+5*sin(i)
-      c.position.set(cos(a)*d+4*sin(t*.2+i),high?6+i*.92:sin(i*24)*1.05-.36+sin(t*.64+i)*.22,
-        high?3+2*sin(a):sin(a)*d)
-      c.material.color.setHex(ending?0xffe2c4:0x7de5f6)
-      c.material.opacity=high?.94*(1-smooth(t,1.1,2.75)):ending?.23:.33
+      if(!ending){
+        c.visible=i<21
+        if(!c.visible)return
+        const a=2.4*i, d=14+5*sin(i)
+        c.position.set(cos(a)*d+4*sin(t*.2+i),sin(i*24)*1.05-.36+sin(t*.64+i)*.22,sin(a)*d)
+        c.material.color.setHex(0x7de5f6)
+        c.material.opacity=.33
+        return
+      }
+      c.visible=true
+      if(i<8){
+        // High altitude cloud deck parted by the descending tripod
+        const a=2.35*i
+        c.position.set(cos(a)*5.4+3.2*sin(t*.22+i),6.2+i*1.02,2.8+2.2*sin(a))
+        c.material.color.setHex(0xffe7c8)
+        c.material.opacity=.88*(1-smooth(t,1.05,2.85))
+      }else if(i<21){
+        // Warm golden-peach dawn cloud crests wrapping the valley horizon
+        const k=i-8
+        const a=-PI*.88+(k/12)*PI*1.76+sin(k)*.12
+        const d=13.5+6.5*sin(k*2.1)
+        c.position.set(sin(a)*d+3.2*sin(t*.16+i),-1.15+sin(i*17)*.65+sin(t*.48+i)*.18,-Math.abs(cos(a))*d-2.5)
+        c.material.color.setHex(k%3===0?0xffcfa0:0xffe4c4)
+        c.material.opacity=.24+.06*sin(i)
+      }else{
+        // Cool cerulean shadow mist deep below the sheer cliff escarpment
+        const k=i-21
+        const a=2.15*k
+        const d=9.5+5.5*cos(k*1.9)
+        c.position.set(cos(a)*d+2.6*cos(t*.14+i),-2.85+sin(k*9)*.55+sin(t*.4+i)*.16,sin(a)*d-3.2)
+        c.material.color.setHex(0x7aa4cb)
+        c.material.opacity=.27
+      }
     })
   }
 }
@@ -158,6 +188,11 @@ export class Rituals {
       sun.position.set(1,4,-6).setLength(22)
       sun.color.setHex(0x86edff)
       sun.intensity=3.4
+      if(this.fill){
+        this.fill.color.setHex(0xffebd5)
+        this.fill.intensity=1.4
+        this.fill.position.set(-2,4,3)
+      }
       skyLight.color.setHex(0xb1e4ff)
       skyLight.groundColor.setHex(0x89533e)
       skyLight.intensity=1.03
@@ -171,7 +206,7 @@ export class Rituals {
       vessel.rotation.set(0,0,0)
       vessel.visible=true
       vessel.scale.setScalar(1)
-      update(t,0,rise)
+      update(t,0,rise,0,0)
       traveler.scale.setScalar(1)
       glint.position.copy(root.position)
       glint.position.y-=.98
@@ -183,39 +218,47 @@ export class Rituals {
       roll=.022*cos(t*.85)
       rush=launch
     }else{
-      fog.color.setHex(0x769acc)
-      fog.density=.008
-      sun.position.set(2,5,-8).setLength(22)
-      sun.color.setHex(0xffd59b)
-      sun.intensity=2.3+1.35*smooth(t,5,9)
-      skyLight.color.setHex(0xfff0d4)
-      skyLight.groundColor.setHex(0x536478)
-      skyLight.intensity=1.56
+      fog.color.setHex(0x6e94bf)
+      fog.density=.0068
+      sun.position.set(2.2,4.4,-10.5).setLength(24)
+      sun.color.setHex(0xffd292)
+      sun.intensity=2.65+1.45*smooth(t,4.8,9.2)
+      if(this.fill){
+        this.fill.color.setHex(0x7aa6d4)
+        this.fill.intensity=.48
+        this.fill.position.set(-4,3,5)
+      }
+      skyLight.color.setHex(0xffeacc)
+      skyLight.groundColor.setHex(0x284054)
+      skyLight.intensity=1.18
       const drop=(1-clamp(t/3.35,0,1))**2
       const jump=smooth(t,3.18,LANDING)
-      const dissolve=ease(t,3.34,4.86)
+      const dissolve=ease(t,3.30,4.92)
       const hop=sin(PI*jump)
-      const h=1.52*(1-jump)+drop*12+.81*hop
-      const final=ease(t,5.25,11.85)
+      const h=1.52*(1-jump)+drop*12+.78*hop
+      const final=ease(t,5.2,11.85)
       const glide=ease(t,-1,5)
-      const breathe=sin((t-ARRIVAL)*.26)*final
-      root.position.set(0,h,drop*3+1.3*(1-jump))
-      update(t,.19*hop,drop*.62+hop*.41)
-      // The tripod peels away to port as the traveller steps onto the rock.
-      vessel.position.set(-2*sin(PI*dissolve)*(1-.63*narrow),1.52*jump+.66*dissolve-hop*.81,1.3*jump)
-      vessel.rotation.set(0,dissolve*PI*2,dissolve*.3)
-      vessel.scale.setScalar(1-dissolve)
+      const breathe=sin((t-ARRIVAL)*.24)*final
+      root.position.set(0,h,drop*3+1.26*(1-jump))
+      const impactAge=t-LANDING
+      const shock=impactAge>0&&impactAge<1.8?impactAge*10.8*Math.exp(-impactAge*4.1):0
+      const gaze=ease(t,5.35,8.8)
+      update(t,.15*hop,drop*.62+hop*.38,shock,gaze)
+      // The Mother-Qi tripod glides calmly to port and ascends into golden Dao-light without top-spinning.
+      vessel.position.set(-1.78*sin(PI*dissolve)*(1-.63*narrow),1.52*jump+.98*dissolve-hop*.78,1.26*jump-.38*dissolve)
+      vessel.rotation.set(.08*dissolve,-.58*dissolve,.14*sin(PI*dissolve))
+      vessel.scale.setScalar(1-dissolve*dissolve)
       vessel.visible=dissolve<1
-      traveler.scale.set(1,1-.08*Math.exp(-(((t-LANDING)/.16)**2)),1)
+      traveler.scale.set(1,1,1)
       glint.position.copy(root.position).add(vessel.position)
-      glint.position.y-=.89*(1-dissolve)
-      glint.material.opacity=.44*(1-dissolve)+sin(PI*dissolve)*1.14
-      camera.position.set(-4.5+7*glide-2.5*final+breathe*.34,
-        9*drop+5.4-3.85*glide+1.05*final+.09*breathe,14-9.5*glide+4.5*final+2*narrow)
-      camera.position.z+=1.8*(1-jump)+.5*hop+3.2*narrow*(1-final)
-      camera.lookAt(0,h+.38+.60*jump+.37*final,root.position.z-3*final)
-      camera.fov=58-17*glide+8.5*final+narrow*20
-      roll=-.053*(1-glide)
+      glint.position.y-=.85*(1-dissolve)
+      glint.material.opacity=.44*(1-dissolve)+sin(PI*dissolve)*1.32
+      camera.position.set((-4.2+6.1*glide-1.9*final)*(1-.52*narrow)+breathe*.28,
+        9*drop+5.35-3.88*glide+.88*final+.07*breathe,14-9.1*glide+3.95*final+2.5*narrow)
+      camera.position.z+=1.75*(1-jump)+.48*hop+4.1*narrow*(1-final)
+      camera.lookAt(0,h+.38+.58*jump+.18*final,root.position.z-3.35*final)
+      camera.fov=57-16.5*glide+6.8*final+narrow*20
+      roll=-.048*(1-glide)
       rush=1-smooth(t,0,1.74)
     }
     camera.rotateZ(roll)

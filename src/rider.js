@@ -433,24 +433,34 @@ function makeTraveler(traveler) {
 }
 
 // Use the same wind field on neighboring fabric and trim so edges stay sewn.
-function wind(mesh, strength, reach) {
+// Touchdown shockwave flares wide sleeves, hem panels and silk ribbons radially outward.
+function wind(mesh, strength, reach, shockGain = 1) {
   const position = mesh.geometry.attributes.position
   const rest = position.array.slice()
   const movable = []
   for (let i=0; i<rest.length; i+=3) {
-    const z = rest[i+2]
-    const weight = strength * Math.min(1, (z-.15)/reach)
-    if (weight > 0) movable.push(i,weight, z*5 + rest[i]*1.7)
+    const x = rest[i], y = rest[i+1], z = rest[i+2]
+    const trail = Math.max(0, Math.min(1, (z-.15)/reach))
+    const radialDist = Math.hypot(x, z)
+    const drape = Math.max(0, Math.min(1, (radialDist - .18) / (.42 + reach * .45))) * Math.max(0, Math.min(1, (1.35 - y) / .95))
+    const w = strength * trail
+    const sw = shockGain * strength * Math.max(trail, drape * 1.15)
+    if (w > 0 || sw > 0) {
+      const inv = radialDist > 1e-4 ? 1 / radialDist : 0
+      movable.push(i, w, z*5 + x*1.7, sw, x * inv, z * inv)
+    }
   }
   mesh.geometry.computeBoundingSphere()
-  mesh.geometry.boundingSphere.radius += strength
-  return (time, bank, boost) => {
+  mesh.geometry.boundingSphere.radius += strength * (1 + shockGain)
+  return (time, bank, boost, shock = 0) => {
     const p = position.array
-    for (let j=0; j<movable.length; j+=3) {
+    for (let j=0; j<movable.length; j+=6) {
       const i = movable[j], w = movable[j+1], phase = movable[j+2]
-      p[i] = rest[i] + w*(.39*sin(time*3.6-phase) - .63*bank)
-      p[i+1] = rest[i+1] + w*(.24*sin(time*5.3-phase*1.2) + boost*.66)
-      p[i+2] = rest[i+2] + w*(.094*sin(time*3.7-phase) + boost*.29)
+      const sw = movable[j+3], dx = movable[j+4], dz = movable[j+5]
+      const flare = sw * shock * (.85 + .25 * sin(time * 9 - phase * .6))
+      p[i] = rest[i] + w*(.39*sin(time*3.6-phase) - .63*bank) + dx * flare * 1.08
+      p[i+1] = rest[i+1] + w*(.24*sin(time*5.3-phase*1.2) + boost*.66) + flare * .46
+      p[i+2] = rest[i+2] + w*(.094*sin(time*3.7-phase) + boost*.29) + dz * flare * 1.08
     }
     position.needsUpdate = true
   }
@@ -463,13 +473,19 @@ export function createRider() {
   const glow = makeDing(vessel)
   const [robe, ornaments, mane, sash] = makeTraveler(traveler)
   root.add(traveler)
-  const animate = [wind(robe,.085,.49),wind(ornaments,.085,.49),wind(mane,.235,.9),wind(sash,.415,1.45)]
-  function update(time, bank=0, boost=0) {
-    traveler.rotation.x = -.036 - .146*boost + .009*sin(time*2.8)
-    traveler.rotation.z = -.091*bank + .008*sin(time*2.1)
+  const animate = [
+    wind(robe,.085,.49,1.35),
+    wind(ornaments,.085,.49,1.35),
+    wind(mane,.235,.9,1.15),
+    wind(sash,.415,1.45,1.45)
+  ]
+  function update(time, bank=0, boost=0, shock=0, gaze=0) {
+    const breathe = gaze > 0 ? .007 * sin(time * 1.45) : .009 * sin(time * 2.8)
+    traveler.rotation.x = -.036 - .146*boost - .078*shock + .064*gaze + breathe
+    traveler.rotation.z = -.091*bank + .008*sin(time*(gaze > 0 ? 1.2 : 2.1))
     traveler.rotation.y = -.091*bank
     glow.emissiveIntensity = .87 + .16*sin(time*3.6) + 1.2*boost
-    for (const move of animate) move(time,bank,boost)
+    for (const move of animate) move(time,bank,boost,shock)
   }
   return { root, vessel, traveler, update }
 }

@@ -57,7 +57,9 @@ void main(){
     z=14.-mod(position.x-distanceFlown+198.*42.,198.);
     float noise=sin(position.x+time*.64);
     vec3 p=flow(z,thread,position.z+noise*.19);
-    intensity=(.28+pow(.5+.5*sin(position.x*31.+time*2.),6.)*2.6);
+    float s=.5+.5*sin(position.x*31.+time*2.);
+    float s2=s*s;
+    intensity=(.28+(s2*s2*s2)*2.6);
     across=0.;
   #else
     float detail=n<1.5?0.:sin(n*76.+(distanceFlown-z)*.15+time*.8)*.35+(n-4.)*.23;
@@ -76,11 +78,13 @@ uniform vec3 tint;
 varying float across,intensity,phase;
 void main(){
   #ifdef DUST
-    float weight=pow(max(0.,1.-length(gl_PointCoord-.5)*2.),2.);
+    float w=max(0.,1.-length(gl_PointCoord-.5)*2.);
+    float weight=w*w;
   #else
-    float weight=pow(max(0.,1.-abs(across)),1.9)*(.71+.28*sin(phase));
+    float e=max(0.,1.-abs(across));
+    float weight=(e>1e-4?pow(e,1.9):0.)*(.71+.28*sin(phase));
   #endif
-  gl_FragColor=vec4(tint,intensity*weight);
+  gl_FragColor=vec4(tint,max(0.,intensity*weight));
 }`
 
 function clouds(scene) {

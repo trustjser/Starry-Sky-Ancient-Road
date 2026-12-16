@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Vector3 } from 'three'
+import { Group, Vector3 } from 'three'
 import { createDragons } from '../src/dragons.js'
 import { createRider } from '../src/rider.js'
 import { createBeast } from '../src/beasts.js'
+import { createSummit } from '../src/summit.js'
+import { fissure, wake } from '../src/sorcery.js'
+import { ARRIVAL, LANDING } from '../src/voyage.js'
 
 test('the procession has nine independent moving skeletons and finite chain transforms', () => {
   const {root,heads,update}=createDragons()
@@ -37,5 +40,70 @@ test('rider and both beasts animate without invalid vertices or pose transforms'
         if(node.geometry.index)assert.ok(node.geometry.index.array.every(i=>i<position.count))
       })
     }
+  }
+})
+
+test('summit builds ancient terrace, pine, stele, dipper veins and cranes without blocking the eastern palace vista', () => {
+  const root = new Group()
+  const update = createSummit(root)
+  for (const name of ['仙台断阶', '迎客古松', '北斗剑碑', '北斗星脉', '云海仙鹤']) {
+    assert.ok(root.getObjectByName(name), `missing summit landmark: ${name}`)
+  }
+  const stele = root.getObjectByName('北斗剑碑')
+  let steleVertices = 0
+  stele.traverse(node => {
+    if (node.isMesh && node.geometry?.attributes.position) {
+      steleVertices += node.geometry.attributes.position.count
+    }
+  })
+  assert.ok(steleVertices > 200, `expected sculpted stele > 200 vertices, got ${steleVertices}`)
+
+  // Ensure no distant 3D floating island blocks the right-side painted celestial palace (x > 8, z < -25).
+  for (const child of root.children) {
+    if (child.position.z < -25) {
+      assert.ok(child.position.x <= 8, `distant 3D peak at (${child.position.x}, ${child.position.z}) blocks eastern palace vista`)
+    }
+  }
+
+  const veins = root.getObjectByName('北斗星脉')
+  update(2.0)
+  const before = veins.material.uniforms.awaken.value
+  update(7.5)
+  const after = veins.material.uniforms.awaken.value
+  assert.ok(before < 0.15 && after > 0.8, `expected dipper veins to awaken after landing (before=${before}, after=${after})`)
+
+  for (const t of [0, 2.5, LANDING, 6.2, ARRIVAL, ARRIVAL + 15]) {
+    update(t)
+    root.updateMatrixWorld()
+    root.traverse(node => {
+      assert.ok(node.matrixWorld.elements.every(Number.isFinite))
+      if (node.isInstancedMesh) {
+        assert.ok(node.instanceMatrix.array.every(Number.isFinite))
+      }
+      if (!node.geometry) return
+      const { position } = node.geometry.attributes
+      assert.ok(position.array.every(Number.isFinite))
+      if (node.geometry.index) assert.ok(node.geometry.index.array.every(i => i < position.count))
+    })
+  }
+})
+
+test('sorcery trail and spell shaders guard against negative pow bases and zero-length normalize under 4x MSAA', () => {
+  const root = new Group()
+  const updateWake = wake(root)
+  updateWake({ speed: 26, dragon: 0, x: 0, y: 0, t: 1.2 }, 1 / 60, 0.5)
+  fissure(root)
+
+  const shaders = []
+  root.traverse(node => {
+    if (node.isMesh && node.material?.fragmentShader) {
+      shaders.push(node.material.fragmentShader)
+    }
+  })
+  assert.ok(shaders.length >= 15, 'expected wake and fissure ShaderMaterials to be collected')
+  for (const frag of shaders) {
+    assert.ok(!/pow\(\s*1\.\s*-\s*x\s*,/.test(frag), `unguarded pow(1.-x, ...) causes NaN under 4x MSAA UV extrapolation:\n${frag}`)
+    assert.ok(!/pow\(\s*max\(\s*0\.?0*\s*,/.test(frag), `pow(max(0., ...), ...) can produce NaN when base is 0 on Metal/WebGL:\n${frag}`)
+    assert.ok(!/normalize\(\s*p\s*\)/.test(frag), `normalize(p) produces NaN at p=(0,0):\n${frag}`)
   }
 })

@@ -137,3 +137,34 @@ test('cinematic framing keeps the rider and tripod in view on desktop and phone'
     }
   }
 })
+
+test('touchdown uses physical cloth billow and dignified tripod dissolution instead of rubber squash or top-spin', () => {
+  const scene = stage()
+  const camera = new T.PerspectiveCamera(56, 16 / 9, .1, 300)
+  const { traveler, vessel } = scene.rider
+
+  for (let t = 0; t <= ARRIVAL; t += 0.1) {
+    scene.draw({ phase: 'win', arrival: t }, camera)
+    assert.ok(Math.abs(traveler.scale.y - 1) < 1e-6, `unexpected rubber Y-squash at t=${t}: ${traveler.scale.y}`)
+    if (vessel.visible) {
+      assert.ok(Math.abs(vessel.rotation.y) < 0.85, `unexpected tripod top-spin at t=${t}: ${vessel.rotation.y}`)
+    }
+  }
+
+  const spanAt = t => {
+    scene.draw({ phase: 'win', arrival: t }, camera)
+    let maxSpan = 0
+    traveler.traverse(node => {
+      if (!node.isMesh) return
+      const { position } = node.geometry.attributes
+      for (let i = 0; i < position.count; i++) {
+        maxSpan = Math.max(maxSpan, Math.hypot(position.getX(i), position.getZ(i)))
+      }
+    })
+    return maxSpan
+  }
+
+  const shockSpan = spanAt(LANDING + 0.22)
+  const calmSpan = spanAt(ARRIVAL + 10)
+  assert.ok(shockSpan > calmSpan + 0.08, `expected landing qi-wave to billow garments wider (${shockSpan} vs ${calmSpan})`)
+})

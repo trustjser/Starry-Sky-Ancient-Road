@@ -26,29 +26,45 @@ void main() {
   p /= vec2(1.7778,1.)*max(1.,ratio/1.7778);
   vec2 uv=p*scale+.5+drift;
   vec3 c=mix(texture2D(skyA,uv).rgb,texture2D(skyB,uv).rgb,mixStage);
-  if(ritual>0. || dawn>0.){
+  if(ritual>0.){
     // Shafts and a diffraction spike originate at the actual star in the vista.
-    vec2 delta=(uv-(dawn>0.?vec2(.514,.556):vec2(.499,.72)))*vec2(1.7778,1.);
+    vec2 delta=(uv-vec2(.499,.72))*vec2(1.7778,1.);
     float r=length(delta);
     float a=atan(delta.y,delta.x);
     float rays=pow(.5+.5*sin(30.*a+2.*sin(17.*a+.41*clockTime)),6.);
     rays+=pow(.5+.5*sin(11.*a+sin(2.*a-.26*clockTime)),8.);
     float gleam=exp(-r*9.)*(.6+.45*rays)+exp(-abs(delta.y)*240.-r*5.);
     c *= (1.-ritual*.33);
-    c += (dawn*vec3(1.,.58,.17)+ritual*vec3(.24,.93,1.))*gleam;
+    c += ritual*vec3(.24,.93,1.)*gleam;
   }
-  gl_FragColor=vec4(c*vec3(.92,.98,1.07),1.);
+  if(dawn>0.){
+    // Restrained atmospheric solar breath & subtle anamorphic horizon streak
+    // preserving heaven.png's painted clouds, sun disc, and golden palace detail.
+    vec2 delta=(uv-vec2(.514,.556))*vec2(1.7778,1.);
+    float r=length(delta);
+    float a=atan(delta.y,delta.x);
+    float shimmer=pow(.5+.5*sin(9.*a+sin(3.*a-.22*clockTime)),5.);
+    float corona=exp(-r*7.2)*(.22+.11*shimmer);
+    float anamorphic=exp(-abs(delta.y)*250.-r*5.4)*.28;
+    float headroom=1.-.62*smoothstep(.62,.98,max(c.r,c.g));
+    c += dawn*vec3(1.,.64,.24)*(corona+anamorphic)*headroom;
+  }
+  vec3 grade=mix(vec3(.92,.98,1.07),vec3(1.01,.99,.97),clamp(dawn,0.,1.));
+  gl_FragColor=vec4(c*grade,1.);
 }`
 const blurFragment = `
 uniform vec2 direction;
 uniform float cutoff;
 uniform sampler2D source;
+vec3 safe(vec3 v){
+  return vec3(v.r>=0.?min(v.r,16.):0.,v.g>=0.?min(v.g,16.):0.,v.b>=0.?min(v.b,16.):0.);
+}
 void main() {
-  vec3 c=texture2D(source,vUv).rgb*.227027;
+  vec3 c=safe(texture2D(source,vUv).rgb)*.227027;
   vec2 d=direction*1.384615;
-  c+=(texture2D(source,vUv+d).rgb+texture2D(source,vUv-d).rgb)*.316216;
+  c+=(safe(texture2D(source,vUv+d).rgb)+safe(texture2D(source,vUv-d).rgb))*.316216;
   d=direction*3.230769;
-  c+=(texture2D(source,vUv+d).rgb+texture2D(source,vUv-d).rgb)*.07027;
+  c+=(safe(texture2D(source,vUv+d).rgb)+safe(texture2D(source,vUv-d).rgb))*.07027;
   float l=max(c.r,max(c.g,c.b));
   c*=mix(1.,smoothstep(.55,1.55,l),cutoff);
   gl_FragColor=vec4(min(c,vec3(6.)),1.);
@@ -58,8 +74,11 @@ uniform sampler2D source, closeGlow, midGlow, diffusion;
 uniform float speed, t, surge, edge, chroma;
 uniform vec2 px;
 float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
+vec3 safe(vec3 v){
+  return vec3(v.r>=0.?min(v.r,32.):0.,v.g>=0.?min(v.g,32.):0.,v.b>=0.?min(v.b,32.):0.);
+}
 vec3 film(vec3 v){
-  v=max(v,vec3(0.));
+  v=safe(v);
   return clamp((v*(2.51*v+.03))/(v*(2.43*v+.59)+.14),0.,1.);
 }
 void main(){
@@ -67,19 +86,19 @@ void main(){
   float r=length(q);
   float wave=sin(36.*r+t*9.)*surge*.009;
   vec2 uv=vUv+q*wave;
-  vec2 offset=q*pow(r,2.)*(.003+speed*.019+surge*.022)*chroma;
-  vec3 c=vec3(texture2D(source,uv+offset).r,texture2D(source,uv).g,texture2D(source,uv-offset).b);
+  vec2 offset=q*(r*r)*(.003+speed*.019+surge*.022)*chroma;
+  vec3 c=safe(vec3(texture2D(source,uv+offset).r,texture2D(source,uv).g,texture2D(source,uv-offset).b));
   if(speed>.02){
     vec2 d=q*r*.037*speed;
     vec3 m=vec3(0.);
-    for(int i=1;i<=5;i++)m+=texture2D(source,uv-d*float(i)).rgb;
+    for(int i=1;i<=5;i++)m+=safe(texture2D(source,uv-d*float(i)).rgb);
     c=mix(c,m*.2,smoothstep(.12,.62,r)*speed*.84);
   }
-  vec3 g=texture2D(closeGlow,uv).rgb*.29+texture2D(midGlow,uv).rgb*.25+texture2D(diffusion,uv).rgb*.34;
+  vec3 g=safe(texture2D(closeGlow,uv).rgb)*.29+safe(texture2D(midGlow,uv).rgb)*.25+safe(texture2D(diffusion,uv).rgb)*.34;
   vec3 horizontal=vec3(0.);
   for(int i=1;i<5;i++) {
     vec2 stepX=vec2(float(i)*.019,0.);
-    horizontal+=(texture2D(midGlow,uv+stepX).rgb+texture2D(midGlow,uv-stepX).rgb)*(.045-float(i)*.008);
+    horizontal+=(safe(texture2D(midGlow,uv+stepX).rgb)+safe(texture2D(midGlow,uv-stepX).rgb))*(.045-float(i)*.008);
   }
   c += (g+horizontal)*(.9+surge*.68);
   c *= 1.-edge*smoothstep(.26,.79,length(vUv-.5));

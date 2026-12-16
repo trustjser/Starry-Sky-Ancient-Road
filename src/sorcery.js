@@ -28,7 +28,8 @@ export function fissure(scene){
   const material=additive(`
     uniform float t;
     void main(){
-      vec2 p=(st-.5)*vec2(72.,5.);
+      vec2 uv=clamp(st,0.,1.);
+      vec2 p=(uv-.5)*vec2(72.,5.);
       float charge=smoothstep(-2.,0.,t);
       float strike=step(0.,t);
       float arc=fbm(vec2(p.x*2.-t*3.,t*16.))-.46;
@@ -44,8 +45,9 @@ export function fissure(scene){
       vec3 c=red*(glow+edge+1.6*line+bolt*.7);
       c+=vec3(1.8,.54,.12)*bolt*(.5+strike*2.);
       c+=vec3(1.7,.93,.61)*line*strike;
-      c+=strike*vec3(2.,.14,.03)*pow(max(0.,tongues*2.-y*.85),3.);
-      gl_FragColor=vec4(c,1.-smoothstep(.32,.55,t));
+      float flare=max(0.,tongues*2.-y*.85);
+      c+=strike*vec3(2.,.14,.03)*(flare*flare*flare);
+      gl_FragColor=vec4(c,clamp(1.-smoothstep(.32,.55,t),0.,1.));
     }`,{t:0})
   const ribbon=mesh(scene,plane,material)
   ribbon.scale.set(72,5,1)
@@ -68,13 +70,17 @@ export function wake(parent) {
     const mat=additive(`
       uniform float t, boost, strand;
       void main(){
-        float a=1.-st.y;
-        float x=abs(st.x*2.-1.);
-        float body=pow(1.-x,2.1)+exp(-x*20.)*.8;
-        float noise=fbm(vec2(st.x*4.+strand,a*12.-t*6.));
-        float shine=.64+noise+pow(max(0.,sin(a*20.-t*8.+strand)),6.);
+        vec2 uv=clamp(st,0.,1.);
+        float a=1.-uv.y;
+        float x=abs(uv.x*2.-1.);
+        float edge=max(0.,1.-x);
+        float body=(edge>1e-4?pow(edge,2.1):0.)+exp(-x*20.)*.8;
+        float noise=fbm(vec2(uv.x*4.+strand,a*12.-t*6.));
+        float sp=max(0.,sin(a*20.-t*8.+strand));
+        float sp2=sp*sp;
+        float shine=.64+noise+sp2*sp2*sp2;
         vec3 amber=vec3(1.3,.56,.09),ice=vec3(.12,1.1,1.8);
-        gl_FragColor=vec4(mix(amber,ice,boost),body*shine*(1.-a)*(.52+boost*.25));
+        gl_FragColor=vec4(mix(amber,ice,boost),max(0.,body*shine*(1.-a)*(.52+boost*.25)));
       }`,{t:0,boost:0,strand:i})
     const s=mesh(group,g,mat)
     s.frustumCulled=false
@@ -126,9 +132,11 @@ export function swordFlight(){
   const plume=additive(`
     uniform float t;
     void main(){
-      float x=abs(st.x-.5)*2.;
-      float n=fbm(vec2(st.x*5.,st.y*5.-t*5.));
-      gl_FragColor=vec4(.1,1.5,2.,(.4+n)*pow(1.-x,3.)*st.y*st.y);
+      vec2 uv=clamp(st,0.,1.);
+      float x=abs(uv.x-.5)*2.;
+      float e=max(0.,1.-x);
+      float n=fbm(vec2(uv.x*5.,uv.y*5.-t*5.));
+      gl_FragColor=vec4(.1,1.5,2.,max(0.,(.4+n)*(e*e*e)*uv.y*uv.y));
     }`,{t:0})
   for(let i=0;i<2;i++){
     const p=mesh(root,plane,plume,0,0,3.5)
@@ -179,14 +187,17 @@ export function impacts(scene,runes) {
     uniform float age;
     uniform vec3 tint;
     void main(){
-      vec2 p=2.*st-1.;
+      vec2 uv=clamp(st,0.,1.);
+      vec2 p=2.*uv-1.;
       float r=length(p);
-      float n=fbm(normalize(p)*10.+age*3.);
+      vec2 dir=p/max(r,1e-4);
+      float n=fbm(dir*10.+age*3.);
       float wave=abs(r-.69-n*.17);
       float ring=exp(-wave*27.)*(.5+n);
       float core=exp(-r*3.)*(.4+n);
-      float rays=pow(max(0.,noise(normalize(p)*80.)-.3),3.)*core*7.;
-      gl_FragColor=vec4(tint*(1.6*ring+core*3.+rays),(1.-age)*(1.-smoothstep(.83,1.,r)));
+      float rn=max(0.,noise(dir*80.)-.3);
+      float rays=(rn*rn*rn)*core*7.;
+      gl_FragColor=vec4(tint*(1.6*ring+core*3.+rays),max(0.,(1.-age)*(1.-smoothstep(.83,1.,r))));
     }`,{age:0,tint:new T.Color()})
   const list=Array.from({length:14},()=>{
     const root=new T.Group()

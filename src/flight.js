@@ -150,7 +150,7 @@ function shields(parent,runes) {
       }`,
     fragmentShader:`varying float rim;
       uniform float pulse;
-      void main(){gl_FragColor=vec4(.18,.86,1.,.05+pow(rim,2.)*pulse);}`,
+      void main(){float r=clamp(rim,0.,1.);gl_FragColor=vec4(.18,.86,1.,.05+r*r*pulse);}`,
     depthWrite:false,transparent:true,blending:T.AdditiveBlending
   }),0,0.18)
   const sigil = mesh(parent,new T.PlaneGeometry(4.75,4.75),lightMat(runes,0x52eeff,0.73),0,0.14,0)
