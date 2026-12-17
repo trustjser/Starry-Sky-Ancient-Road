@@ -13,18 +13,18 @@ const GAP = {
 }
 
 const GAIN = {
-  'sfx-shot': 0.72,
+  'sfx-shot': 0.48,
   'sfx-hit-wyvern': 0.84,
   'sfx-hit-eye': 0.82,
   'sfx-kill-wyvern': 0.96,
   'sfx-kill-eye': 0.94,
   'sfx-damage': 1.0,
-  'sfx-dash': 0.92,
+  'sfx-dash': 0.80,
   'sfx-shield': 0.88,
   'sfx-block': 0.88,
   'sfx-orb': 0.82,
-  'sfx-ray-warn': 0.86,
-  'sfx-ray-fire': 1.0,
+  'sfx-ray-warn': 0.74,
+  'sfx-ray-fire': 0.86,
   'sfx-pulsar-warn': 0.86,
   'sfx-pulsar-wave': 1.0,
   'sfx-blackhole-warn': 0.95,
@@ -129,7 +129,7 @@ export class SfxEngine {
     if (event === 'shot') {
       this.shotParity *= -1
       pan = clamp(pan + this.shotParity * 0.14, -0.75, 0.75)
-      rate = 0.94 + Math.random() * 0.12
+      rate = 0.96 + Math.random() * 0.08
     } else if (event === 'hit') {
       rate = 0.95 + Math.random() * 0.10
     } else if (event === 'orb') {

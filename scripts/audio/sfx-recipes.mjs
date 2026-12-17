@@ -146,27 +146,80 @@ function addCraneCall(dst, startSec, durSec, pan, fBase, syllables = [[0, 0.55, 
   }
 }
 
+function makePinkBuffer(n, seed = 101) {
+  const rand = makePrng(seed)
+  const out = new Float32Array(n)
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0
+  for (let i = 0; i < n; i++) {
+    const w = rand()
+    b0 = 0.99765 * b0 + w * 0.099046
+    b1 = 0.96300 * b1 + w * 0.2965164
+    b2 = 0.57000 * b2 + w * 1.0526913
+    b3 = 0.18480 * w
+    out[i] = (b0 + b1 + b2 + b3) * 0.22
+  }
+  return out
+}
+
+function addSilkyWindSweep(dst, startSec, durSec, fStart, fEnd, Q = 1.1, panStart = 0, panEnd = 0, gain = 0.35, seed = 101, attackSec = 0.008, decayRate = 4.0, lpCutoff = 2400) {
+  const n = Math.max(1, Math.floor(durSec * SR))
+  const pink = makePinkBuffer(n, seed)
+  const svf = new Float32Array(n)
+  let low = 0, band = 0
+  for (let i = 0; i < n; i++) {
+    const u = i / Math.max(1, n - 1)
+    const fc = clamp(fStart * (fEnd / Math.max(20, fStart)) ** u, 40, SR * 0.20)
+    const f = 2 * Math.sin(Math.PI * fc / SR)
+    const q = 1 / Math.max(0.55, Q)
+    const high = pink[i] - low - q * band
+    band += f * high
+    low += f * band
+    svf[i] = band
+  }
+  const smooth = applyBiquad(svf, 'lowpass', lpCutoff, 0.707)
+  const s = Math.max(0, Math.floor(startSec * SR))
+  const end = Math.min(dst.L.length, s + n)
+  for (let i = s; i < end; i++) {
+    const idx = i - s
+    const t = idx / SR
+    const u = idx / Math.max(1, n - 1)
+    const atk = Math.min(1, t / Math.max(0.001, attackSec))
+    const rel = Math.min(1, (durSec - t) / Math.max(0.015, durSec * 0.22))
+    const env = atk * rel * Math.exp(-t * decayRate)
+    const pan = clamp(panStart + (panEnd - panStart) * u, -1, 1)
+    const lg = Math.cos((pan + 1) * Math.PI * 0.25)
+    const rg = Math.sin((pan + 1) * Math.PI * 0.25)
+    const sample = smooth[idx] * env * gain
+    dst.L[i] += sample * lg
+    dst.R[i] += sample * rg
+  }
+}
+
+function lowpassStereo(buf, cutoffHz) {
+  return {
+    L: applyBiquad(buf.L, 'lowpass', cutoffHz, 0.707),
+    R: applyBiquad(buf.R, 'lowpass', cutoffHz, 0.707),
+  }
+}
+
 // ── All 24 SFX Recipes ───────────────────────────────────────────────────────
 
 async function sfxShot() {
-  const buf = createStereo(0.24)
-  // Razor sword-qi metallic ring + FM blade snap + air slash
-  addSubPunch(buf, 0, 0.055, 220, 68, 0.36, 1.8, 38, 0)
+  const buf = createStereo(0.22)
+  // Crisp, light, non-fatiguing xianxia sword-qi: silky wind blade + clean pentatonic glide + light pluck
+  addSilkyWindSweep(buf, 0, 0.16, 1850, 520, 1.35, -0.12, 0.12, 0.62, 11, 0.004, 17, 2500)
+  // Feather-light silk-wood trigger pluck (no heavy sub-kick fatigue on rapid fire)
+  addSubPunch(buf, 0, 0.042, 294, 147, 0.18, 1.15, 42, 0)
+  // Clean jade-sword whistle glide (E5 659Hz -> A4 440Hz, pure sine + soft 2nd harmonic, zero FM harshness)
   let phase = 0
-  addStereo(buf, 0, 0.14, 0, t => {
-    const env = Math.min(1, t / 0.0012) * Math.exp(-t * 24)
-    const mod = Math.sin(2 * Math.PI * 620 * t) * 1.8 * Math.exp(-t * 35)
-    const sweep = 980 + 760 * Math.exp(-t * 32)
-    phase += (2 * Math.PI * sweep) / SR
-    return Math.sin(phase + mod) * env * 0.34
+  addStereo(buf, 0, 0.17, 0.04, t => {
+    const env = Math.min(1, t / 0.005) * Math.exp(-t * 20)
+    const f = 440 + 220 * Math.exp(-t * 24)
+    phase += (2 * Math.PI * f) / SR
+    return (Math.sin(phase) * 0.78 + Math.sin(phase * 2) * 0.18) * env * 0.26
   })
-  addModalPartials(buf, 0, 0.19, 0.06, 1680, [
-    [1.0, 0.7, 22],
-    [1.49, 0.55, 26],
-    [2.28, 0.38, 34],
-  ], 0.24, 0.001)
-  addFilteredNoiseSweep(buf, 0, 0.14, 6200, 950, 1.5, -0.15, 0.15, 0.44, 11, 0.0015, 16)
-  return { ...applyFadeEdges(buf, 0.001, 0.02), bitrate: 80000, targetRmsDb: -11.8, peakDb: -1.0, softDrive: 1.32 }
+  const warm = lowpassStereo(buf, 2800)
+  return { ...applyFadeEdges(warm, 0.002, 0.025), bitrate: 80000, targetRmsDb: -16.5, peakDb: -2.0, softDrive: 1.05 }
 }
 
 async function sfxHitWyvern() {
@@ -249,20 +302,31 @@ async function sfxDamage() {
 }
 
 async function sfxDash() {
-  const buf = createStereo(0.78)
-  // Supersonic snap + counter-sweeping stereo starlight whoosh + crystalline tail
-  addSubPunch(buf, 0, 0.22, 195, 42, 0.64, 1.8, 12, 0)
-  addFilteredNoiseSweep(buf, 0.0, 0.58, 420, 5800, 1.2, -0.65, 0.55, 0.52, 77, 0.015, 4.2)
-  addFilteredNoiseSweep(buf, 0.06, 0.64, 5200, 380, 1.3, 0.55, -0.65, 0.46, 78, 0.02, 4.5)
+  const buf = createStereo(0.84)
+  // Xianxia Xingzi-mi (缩地成寸): velvety air burst + single arched silky wind rush + warm D-pentatonic shimmer
+  addSubPunch(buf, 0, 0.19, 135, 52, 0.42, 1.15, 12, 0)
+  // Smooth arched stereo wind flow: low -> mid surge -> soft settling tail, rolled off cleanly at 2300 Hz
+  addSilkyWindSweep(buf, 0.0, 0.26, 260, 1650, 1.05, -0.45, 0.0, 0.72, 77, 0.014, 4.2, 2300)
+  addSilkyWindSweep(buf, 0.14, 0.64, 1550, 360, 1.15, 0.0, 0.48, 0.68, 78, 0.035, 3.8, 2200)
+  // Warm ethereal D4 -> A4 -> D5 flute/jade glide (no piercing 2-3kHz whistle)
   let phase = 0
-  addStereo(buf, 0.02, 0.52, 0.1, t => {
-    const f = 880 + 1320 * (1 - Math.exp(-t * 8))
+  addStereo(buf, 0.03, 0.62, 0.12, (t, u) => {
+    const f = 293.66 * 2 ** (u * 1.0) // smooth 1-octave glide D4 -> D5
     phase += (2 * Math.PI * f) / SR
-    const env = Math.min(1, t / 0.015) * Math.exp(-t * 6.5)
-    return (Math.sin(phase) + 0.4 * Math.sin(phase * 1.5)) * env * 0.20
+    const env = Math.min(1, t / 0.045) * Math.exp(-t * 4.8) * Math.min(1, (0.62 - t) / 0.08)
+    return (Math.sin(phase) * 0.76 + Math.sin(phase * 2) * 0.20) * env * 0.22
   })
-  const verb = applyReverb(buf.L, buf.R, { wet: 0.18, decay: 0.66, preDelayMs: 14, dampHz: 9000 })
-  return { ...applyFadeEdges(verb, 0.001, 0.05), bitrate: 80000, targetRmsDb: -12.4, peakDb: -1.0, softDrive: 1.28 }
+  // Delicate pentatonic starlight shimmer echoes
+  const shimmer = [[0.08, -0.22, 440.0], [0.16, 0.18, 587.33], [0.24, 0.34, 659.25]]
+  for (const [st, pan, f] of shimmer) {
+    addModalPartials(buf, st, 0.46, pan, f, [
+      [1.0, 0.85, 6.5],
+      [2.0, 0.22, 10.0],
+    ], 0.10, 0.008)
+  }
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.22, decay: 0.68, preDelayMs: 16, dampHz: 4600 })
+  const warm = lowpassStereo(verb, 2600)
+  return { ...applyFadeEdges(warm, 0.002, 0.06), bitrate: 80000, targetRmsDb: -15.0, peakDb: -1.5, softDrive: 1.08 }
 }
 
 async function sfxShield() {
@@ -324,49 +388,47 @@ async function sfxOrb() {
 }
 
 async function sfxRayWarn() {
-  const buf = createStereo(0.68)
-  // Urgent dual-pulse solar beam target lock
-  const pulses = [
-    [0.00, 880, 1244, -0.18],
-    [0.26, 1174, 1661, 0.18],
+  const buf = createStereo(0.72)
+  // Clear, dignified celestial jade-bell double warning (D5 -> A5) + soft cosmic breath (zero distorted siren)
+  const chimes = [
+    [0.00, 587.33, -0.16, 0.34],
+    [0.24, 880.00, 0.16, 0.38],
   ]
-  for (const [st, f0, f1, pan] of pulses) {
-    let phase = 0
-    addStereo(buf, st, 0.24, pan, (t, u) => {
-      const f = f0 + (f1 - f0) * u
-      phase += (2 * Math.PI * f) / SR
-      const env = Math.min(1, t / 0.004) * Math.exp(-t * 9.5) * Math.min(1, (0.24 - t) / 0.02)
-      const s = Math.sin(phase) * 0.7 + Math.sin(phase * 2) * 0.32
-      return Math.tanh(s * 1.4) * env * 0.42
-    })
-    addModalPartials(buf, st, 0.26, pan, f1, [
-      [1.0, 0.7, 12],
-      [1.5, 0.45, 16],
-    ], 0.24, 0.002)
+  for (const [st, f, pan, gain] of chimes) {
+    addModalPartials(buf, st, 0.42, pan, f, [
+      [0.5, 0.30, 7.2],
+      [1.0, 1.00, 6.0],
+      [2.0, 0.32, 9.5],
+      [3.0, 0.11, 14.0],
+    ], gain, 0.004)
   }
-  addFilteredNoiseSweep(buf, 0.24, 0.38, 1800, 4800, 2.2, -0.2, 0.2, 0.22, 112, 0.02, 6.0)
-  const verb = applyReverb(buf.L, buf.R, { wet: 0.16, decay: 0.58, preDelayMs: 12, dampHz: 8500 })
-  return { ...applyFadeEdges(verb, 0.002, 0.04), bitrate: 80000, targetRmsDb: -12.4, peakDb: -1.0, softDrive: 1.25 }
+  addSilkyWindSweep(buf, 0.06, 0.58, 380, 1050, 1.4, -0.18, 0.18, 0.24, 112, 0.04, 3.8, 2200)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.22, decay: 0.64, preDelayMs: 14, dampHz: 4800 })
+  const warm = lowpassStereo(verb, 3200)
+  return { ...applyFadeEdges(warm, 0.002, 0.05), bitrate: 80000, targetRmsDb: -15.5, peakDb: -1.8, softDrive: 1.06 }
 }
 
 async function sfxRayFire() {
-  const buf = createStereo(1.15)
-  // Blazing cosmic ray plasma roar + thunderbolt transient
-  addSubPunch(buf, 0, 0.65, 220, 36, 0.85, 2.5, 4.8, 0)
-  let phase = 0
-  addStereo(buf, 0, 1.08, 0, t => {
-    const f = 52 + 190 * Math.exp(-t * 4.5)
-    phase += f / SR
-    phase -= Math.floor(phase)
-    const am = 0.75 + 0.25 * Math.sin(2 * Math.PI * 38 * t)
-    const saw = 2 * phase - 1
-    const env = Math.min(1, t / 0.006) * Math.exp(-t * 2.8) * Math.min(1, (1.08 - t) / 0.08)
-    return Math.tanh(saw * 2.1) * am * env * 0.40
+  const buf = createStereo(1.18)
+  // Deep, majestic cosmic energy discharge: chest-felt sub drop + warm lowpass plasma torrent + solemn D-octave resonance (zero raw sawtooth buzz)
+  addSubPunch(buf, 0, 0.72, 125, 42, 0.76, 1.35, 3.8, 0)
+  // Warm stereo low-pass cosmic wind roar
+  addSilkyWindSweep(buf, 0.0, 1.08, 1450, 210, 0.95, -0.42, 0.42, 0.92, 121, 0.012, 2.5, 2000)
+  addSilkyWindSweep(buf, 0.04, 0.96, 680, 160, 1.10, 0.35, -0.35, 0.64, 122, 0.020, 2.8, 1400)
+  // Warm resonant low-mid energy beam chord (D2 + A2 + D3 detuned chorus, pure sine/triangle, no buzzy clipping)
+  addStereo(buf, 0.0, 1.06, 0, t => {
+    const env = Math.min(1, t / 0.018) * Math.exp(-t * 2.5) * Math.min(1, (1.06 - t) / 0.12)
+    const beam =
+      Math.sin(2 * Math.PI * 73.42 * t) * 0.48 +
+      Math.sin(2 * Math.PI * 110.0 * t) * 0.32 +
+      Math.sin(2 * Math.PI * 146.83 * t) * 0.24 +
+      Math.sin(2 * Math.PI * 147.65 * t) * 0.18 +
+      Math.sin(2 * Math.PI * 220.0 * t) * 0.12 * Math.exp(-t * 3.5)
+    return beam * env * 0.42
   })
-  addFilteredNoiseSweep(buf, 0, 1.08, 4200, 240, 0.9, -0.45, 0.45, 0.64, 121, 0.004, 2.6)
-  addFilteredNoiseSweep(buf, 0.04, 0.88, 6500, 900, 1.4, 0.4, -0.4, 0.36, 122, 0.01, 3.8)
-  const verb = applyReverb(buf.L, buf.R, { wet: 0.20, decay: 0.72, preDelayMs: 16, dampHz: 7800 })
-  return { ...applyFadeEdges(verb, 0.002, 0.06), bitrate: 96000, targetRmsDb: -11.4, peakDb: -1.0, softDrive: 1.4 }
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.20, decay: 0.70, preDelayMs: 16, dampHz: 3400 })
+  const warm = lowpassStereo(verb, 2100)
+  return { ...applyFadeEdges(warm, 0.002, 0.07), bitrate: 96000, targetRmsDb: -14.2, peakDb: -1.2, softDrive: 1.14 }
 }
 
 async function sfxPulsarWarn() {
