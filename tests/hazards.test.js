@@ -147,3 +147,19 @@ test('the renderer can be reused through both encounters and hides after exit', 
     assert.ok(scene.children.every(child => !child.visible))
   }
 })
+
+test('hazard warning and laser events carry hazard type and spatial x for differentiated spatial audio', () => {
+  const pulsarGame = start(345)
+  const pulsarWarn = pulsarGame.events.find(e => e.name === 'warning')
+  assert.equal(pulsarWarn.type, 'pulsar')
+  assert.ok(Number.isFinite(pulsarWarn.x) && pulsarWarn.x !== 0)
+  until(pulsarGame, () => count(pulsarGame, 'laser') === 1)
+  const pulsarWave = pulsarGame.events.find(e => e.name === 'laser')
+  assert.equal(pulsarWave.type, 'pulsar')
+  assert.ok(Number.isFinite(pulsarWave.x))
+
+  const holeGame = start(1100)
+  const holeWarn = holeGame.events.find(e => e.name === 'warning')
+  assert.equal(holeWarn.type, 'blackHole')
+  assert.ok(Number.isFinite(holeWarn.x) && holeWarn.x !== 0)
+})

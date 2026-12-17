@@ -103,11 +103,29 @@ for(const b of all('button:not([data-skill])')){
   b.addEventListener('pointerenter',()=>sound.play('hover'))
   b.addEventListener('click',()=>sound.play('click'))
 }
-function mood(){
-  const current = !game?'menu': activePanel&&game.phase!=='loss'?'paused':
-    game.dragon?'dragon':game.phase
-  if(sound.mood!==current)sound.setMood(current)
+function syncAudio(){
+  const paused = !!game && !!activePanel && game.phase!=='loss'
+  const current = !game?'menu': paused?'paused':
+    game.dragon||game.phase==='preview'?'dragon':game.phase
+  sound.sync({
+    mood: current,
+    phase: game?game.phase:'menu',
+    stage: game?game.stage:0,
+    speed: game?game.speed:0,
+    dash: game?game.dash:0,
+    shield: game?game.shield:0,
+    dragon: game?game.dragon:0,
+    hp: game?game.hp:100,
+    hazard: game?game.hazard:null,
+    paused,
+    hidden: document.hidden,
+    t: game?game.t:0,
+    arrival: game?game.arrival:0,
+    x: game?game.x:0,
+    y: game?game.y:0,
+  })
 }
+const mood = syncAudio
 function clearInput(){
   keyboard.clear()
   firing=null
@@ -164,6 +182,7 @@ function mainMenu(){
 for (const b of all('[data-home]')) b.onclick=mainMenu
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden) { clearInput();pause() }
+  syncAudio()
 })
 window.addEventListener('blur',()=>{ clearInput();pause() })
 
@@ -196,7 +215,7 @@ const progress=()=>Math.floor(100*game.distance/ROUTE)
 const hints=touch?'拖动左侧移动　按住剑气攻击':'WASD 移动　按住空格施放剑气'
 function resolveEvents(){
   for(const e of game.events){
-    sound.play(e.name==='stage'?'launch':e.name)
+    sound.play(e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage })
     flight.effect(e)
     switch(e.name){
       case 'launch':
@@ -335,8 +354,8 @@ function endPreview(){
 }
 $('endPreview').onclick=endPreview
 $('skip').onclick=()=>{if(game?.phase==='intro')game.launch()}
-$('skipArrival').onclick=()=>game.skipArrival()
-$('replay').onclick=()=>game.replayArrival()
+$('skipArrival').onclick=()=>{game.skipArrival();syncAudio()}
+$('replay').onclick=()=>{game.replayArrival();syncAudio()}
 $('scenic').onclick=()=>world.classList.add('quiet')
 
 const held=(...keys)=>keys.some(k=>keyboard.has(k))
@@ -367,7 +386,7 @@ window.addEventListener('keydown',e=>{
       if(e.repeat)return
       if(world.classList.contains('quiet'))world.classList.remove('quiet')
       else if(e.code==='Escape'&&previewEnding)endPreview()
-      else if(game.arrival<ARRIVAL)game.skipArrival()
+      else if(game.arrival<ARRIVAL){game.skipArrival();syncAudio()}
       else if(e.code==='Space')world.classList.add('quiet')
     }
     return
@@ -446,6 +465,7 @@ function loop(now) {
       if(game.dragon>0){
         resolveEvents()
         flight.draw(game,dt,prefs.shake)
+        syncAudio()
       } else endPreview()
     } else {
       const input=controls()
@@ -454,6 +474,7 @@ function loop(now) {
       resolveEvents()
       drawUI()
       flight.draw(game,dt,prefs.shake)
+      syncAudio()
     }
   }
   requestAnimationFrame(loop)

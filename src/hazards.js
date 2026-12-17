@@ -47,10 +47,10 @@ function radiation(sim, h) {
     h.cycle = cycle
     h.radius = -1
     h.hit = false
-    sim.emit('warning')
+    sim.emit('warning', h)
   }
   if (h.beat < RELEASE || h.beat >= .94) return
-  if (h.radius < 0) sim.emit('laser')
+  if (h.radius < 0) sim.emit('laser', h)
   const previous = Math.max(0, h.radius)
   h.radius = FRONT * (h.beat - RELEASE) / (.94 - RELEASE)
   const r = Math.hypot(sim.x - h.x, sim.y - h.y)
@@ -85,7 +85,7 @@ export function stepHazards(sim, dt) {
       type: next.type, start: d, side, x: side * 2.75, y: .92, progress: 0,
       cycle: -1, radius: -1, cooldown: 0
     }
-    if (next.type === 'blackHole') sim.emit('warning')
+    if (next.type === 'blackHole') sim.emit('warning', sim.hazard)
   }
   const h = sim.hazard
   h.progress = (d - h.start) / (next.end - h.start)
