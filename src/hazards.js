@@ -8,6 +8,7 @@ const encounters = [
   { type: 'pulsar', start: 2020, end: 2250 }
 ]
 const HORIZON = 1.48
+const FIELD_Z = -.56
 const FRONT = 5.3
 const THICKNESS = .54
 const RELEASE = .55
@@ -33,7 +34,7 @@ function gravity(sim, h, dt) {
   h.cooldown = Math.max(0, h.cooldown - dt)
   if (!h.cooldown && power > .8 && Math.hypot(h.x - sim.x, h.y - sim.y) <= HORIZON) {
     h.cooldown = 3
-    sim.hurt(12)
+    sim.hurt(12, { x: h.x, y: h.y, z: FIELD_Z })
   }
 }
 
@@ -56,7 +57,7 @@ function radiation(sim, h) {
   const r = Math.hypot(sim.x - h.x, sim.y - h.y)
   if (!h.hit && r >= previous - THICKNESS && r <= h.radius + THICKNESS) {
     h.hit = true
-    sim.hurt(8)
+    sim.hurt(8, { x: h.x, y: h.y, z: FIELD_Z })
   }
 }
 
@@ -341,7 +342,7 @@ export function createHazards(scene, sky = {}) {
     uniforms.opacity.value = smooth(0,.085,p) * (1 - smooth(.94,1,p))
     const approach = 1 - smooth(0,.20,p)
     const retreat = smooth(.965,1,p)
-    root.position.set(h.x,h.y,-.56 - 34 * approach**2 - 23 * retreat**2)
+    root.position.set(h.x,h.y,FIELD_Z - 34 * approach**2 - 23 * retreat**2)
     if (star.visible) {
       uniforms.radius.value = h.radius
       uniforms.charge.value = smooth(0, RELEASE, h.beat) * (1 - smooth(RELEASE,.72,h.beat))

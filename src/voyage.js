@@ -9,10 +9,20 @@ export const RIDE = 15
 export const REVEAL = 4.5
 export const X_LIMIT = 6
 export const Y_LIMIT = 2.5
+export const SHIELD_DURATION = 3
+const RAY_RADIUS = 1.07
 export const cooldown = { shot: 0.26, shield: 9, dash: 5 }
 export const stages = ['星空古路', '葬星渊', '北斗天门']
 export const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
 const chase = (current, target, rate, dt) => current + (target - current) * (1 - Math.exp(-rate * dt))
+
+function impactDirection(rider, source) {
+  const x = source.x - rider.x, y = source.y - rider.y, z = source.z ?? 0
+  const length = Math.hypot(x, y, z)
+  // A centred hit with no bearing comes from ahead along the flight path.
+  if (length < 1e-6 || !Number.isFinite(length)) return { x: 0, y: 0, z: -1 }
+  return { x: x / length, y: y / length, z: z / length }
+}
 
 export class Voyage {
   constructor(random = Math.random) {
@@ -37,7 +47,9 @@ export class Voyage {
   }
 
   emit(name, obj = this) {
-    this.events.push({ name, x: obj.x, y: obj.y, z: obj.z || 0, type: obj.type })
+    const event = { name, x: obj.x, y: obj.y, z: obj.z || 0, type: obj.type }
+    this.events.push(event)
+    return event
   }
 
   add(type, x, y, z, extra = {}) {
@@ -47,9 +59,12 @@ export class Voyage {
   get invincible() { return Math.max(this.shield, this.dragon, this.dash, this.grace) > 0 }
   get revealing() { return this.dragon > RIDE - REVEAL }
 
-  hurt(amount) {
+  hurt(amount, source = this) {
     if (this.invincible) {
-      if (this.grace <= 0) this.emit('block')
+      if (this.grace <= 0) {
+        const event = this.emit('block')
+        if (this.shield > 0) event.direction = impactDirection(this, source)
+      }
       return
     }
     this.hp = Math.max(0, this.hp - amount)
@@ -72,7 +87,7 @@ export class Voyage {
       }
       this.add('shot', this.x + from, this.y + 0.4, -0.25, {target, side:Math.sign(from), dx:0, dy:0})
     } else if (skill === 'shield') {
-      this.shield = 3
+      this.shield = SHIELD_DURATION
     } else if (skill === 'dash') {
       this.dash = 1.25
     }
@@ -149,9 +164,15 @@ export class Voyage {
       ray.time += dt
       if (ray.time < 0) continue
       if (!ray.fired) { this.emit('laser'); ray.fired = true }
-      if (!ray.hit && Math.abs(this[ray.axis] - ray.pos) < 1.07) {
+      const offset = ray.pos - this[ray.axis]
+      if (!ray.hit && Math.abs(offset) < RAY_RADIUS) {
         ray.hit = true
-        this.hurt(24)
+        // The fissure shader sends plasma along +X (horizontal) or +Y
+        // (vertical). Use the entry point of its spine on the collision circle.
+        const reach = Math.sqrt(RAY_RADIUS * RAY_RADIUS - offset * offset)
+        this.hurt(24, ray.axis === 'x'
+          ? { x: ray.pos, y: this.y - reach, z: .12 }
+          : { x: this.x - reach, y: ray.pos, z: .12 })
       }
       if (ray.time >= 0.55 && !ray.hit) this.stats.dodges++
     }
@@ -202,7 +223,7 @@ export class Voyage {
         }
         if (Math.hypot(o.x-this.x, o.y-this.y, o.z) < 1.15) {
           o.dead = true
-          this.hurt(13)
+          this.hurt(13, o)
         }
       } else {
         // A banking entrance, a wind-up, then a dive along the last known bearing.
@@ -230,7 +251,7 @@ export class Voyage {
           if (this.dash || this.dragon) this.destroy(o)
           else {
             o.dead = true
-            this.hurt(18)
+            this.hurt(18, o)
           }
         }
       }

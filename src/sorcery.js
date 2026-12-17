@@ -172,6 +172,7 @@ export function swordArray(parent,runes){
     if(!sim.speed)age=0
     age=sim.cd.shot>0?.7:Math.max(0,age-dt)
     group.visible=age>0 && !sim.dragon
+    formation.visible=!sim.shield
     formation.material.opacity=age*.56
     formation.rotation.z=-sim.t*.48
     swords.forEach((s,i)=>{
@@ -216,7 +217,7 @@ export function impacts(scene,runes) {
       const mode={
         kill:[9,.72,0xff7d28],hit:[3.8,.29,0x66eaff],dash:[6,.62,0x48eaff],
         block:[4,.35,0x84f5ff],orb:[2,.36,0xffc42c],damage:[3.4,.34,0xff3322],
-        dragon:[15,.95,0xffc36d],launch:[11,.74,0xffc470],shield:[4,.44,0x50edff]
+        dragon:[15,.95,0xffc36d],launch:[11,.74,0xffc470]
       }[e.name]
       if(!mode)return
       const v=list[cursor++%list.length]

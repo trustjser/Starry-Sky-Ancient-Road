@@ -6,6 +6,7 @@ import { astrolabe, glow, lightMat, mesh, scenery, texture } from './scenery.js'
 import { Optics } from './optics.js'
 import { fissure, wake, impacts, swordFlight, swordArray } from './sorcery.js'
 import { createHazards } from './hazards.js'
+import { createShield } from './shield.js'
 import { Rituals } from './rituals.js'
 import { RIDE, REVEAL, clamp } from './voyage.js'
 
@@ -139,28 +140,6 @@ function streaks(scene) {
   }
 }
 
-function shields(parent,runes) {
-  const shell = mesh(parent,new T.SphereGeometry(2.12,48,32),new T.ShaderMaterial({
-    uniforms: {pulse:{value:0}},
-    vertexShader:`varying float rim;
-      void main(){
-        vec4 p = modelViewMatrix * vec4(position,1.);
-        rim=1.-abs(dot(normalize(normalMatrix*normal),normalize(-p.xyz)));
-        gl_Position=projectionMatrix*p;
-      }`,
-    fragmentShader:`varying float rim;
-      uniform float pulse;
-      void main(){float r=clamp(rim,0.,1.);gl_FragColor=vec4(.18,.86,1.,.05+r*r*pulse);}`,
-    depthWrite:false,transparent:true,blending:T.AdditiveBlending
-  }),0,0.18)
-  const sigil = mesh(parent,new T.PlaneGeometry(4.75,4.75),lightMat(runes,0x52eeff,0.73),0,0.14,0)
-  return sim => {
-    sigil.visible=shell.visible=sim.shield>0
-    sigil.rotation.z = sim.t*0.57
-    shell.material.uniforms.pulse.value = 0.86+Math.sin(sim.t*(sim.shield>1?4:25))*0.35
-  }
-}
-
 export class Flight {
   constructor(canvas) {
     const renderer = this.renderer = new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'high-performance'})
@@ -192,7 +171,7 @@ export class Flight {
     this.rider = createRider()
     this.dragons = createDragons()
     craft.add(this.rider.root,this.dragons.root)
-    this.updateShield = shields(craft,runes)
+    this.shield = createShield(craft,this.optics.sky.uniforms)
     this.aura = glow(craft,0xffb031,3.85,0.85,0,-0.82,-0.28)
     this.wake=wake(craft)
     this.swords=swordArray(craft,runes)
@@ -203,6 +182,7 @@ export class Flight {
     this.shake = this.boost = this.ride = 0
     this.particles.clear()
     this.impacts.clear()
+    this.shield.clear()
     this.surge=0
   }
 
@@ -215,10 +195,28 @@ export class Flight {
     this.renderer.setPixelRatio(Math.min(ratio,Math.sqrt(maxPixels/(innerWidth*innerHeight))))
     this.renderer.setSize(innerWidth,innerHeight,false)
     this.optics.resize(quality)
+    this.shield.resize(this.renderer.domElement.height)
   }
 
   effect(event) {
+    if(event.name==='shield') {
+      this.shield.clear()
+      this.particles.burst({x:event.x,y:event.y-0.58,z:event.z||0},0xffcf6e,42,4.4)
+      this.surge=Math.max(this.surge,.14)
+      return
+    }
+    if(event.name==='block' && event.direction) {
+      this.shield.block(event.direction)
+      const r=this.shield.root.scale.x||2.28
+      const d=event.direction
+      const hit={x:event.x+d.x*r,y:event.y+0.38+d.y*r,z:(event.z||0)+d.z*r}
+      this.particles.burst(hit,0xffd66e,38,6.2)
+      this.particles.burst(hit,0x6afde0,18,4.6)
+      this.surge=Math.max(this.surge,.18)
+      return
+    }
     if(event.name==='dragon') {
+      this.shield.clear()
       this.particles.clear()
       this.impacts.clear()
     } else this.impacts.start(event)
@@ -227,7 +225,7 @@ export class Flight {
     const info = {
       damage:[0xff4228,68,6],block:[0x6afdff,68,6],dash:[0xbaffff,80,5],
       hit:[0xff831b,52,7],kill:[0xff8027,248,14],orb:[0xffdd60,28,4],dragon:[0xffd250,220,11],
-      shield:[0x65efff,80,4],launch:[0xffc85d,185,9]
+      launch:[0xffc85d,185,9]
     }[event.name]
     if(info) this.particles.burst(event,...info)
     if(event.name==='damage') this.shake=0.27
@@ -313,7 +311,7 @@ export class Flight {
     this.landscape(sim)
     this.hazards(sim)
     this.bodies(sim)
-    this.updateShield(sim)
+    this.shield.update(sim,boost)
     this.rays.forEach((draw,i)=>draw(sim.rays[i]))
     this.particles.update(dt,sim)
     this.lines(sim,boost)
