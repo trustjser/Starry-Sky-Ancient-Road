@@ -1,8 +1,9 @@
 // Check the distributable itself. No browser, network or WebGL context is needed.
 import { strict as assert } from 'node:assert'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { AUDIO_FILES } from '../src/audio/assets.js'
 
 const dir=resolve('dist')
 const read=path=>readFile(resolve(dir,path),'utf8')
@@ -19,7 +20,20 @@ const stylePath=entry.match(/<link rel="stylesheet"[^>]*href="([^"]+)"/)[1]
 assert.ok(style && style[1]===await read(stylePath),'Built stylesheet did not round-trip')
 for(const [,url] of style[1].matchAll(/url\(["']?([^"')]+)/g))assert.ok(url.startsWith('data:'),url)
 
-const documentOnly=html.replace(script[0],'').replace(style[0],'')
+const audioMatch = html.match(/<script id="offline-audio" type="application\/json">([\s\S]*?)<\/script>/)
+assert.ok(audioMatch, 'Embedded offline audio bundle is missing')
+const embeddedAudio = JSON.parse(audioMatch[1])
+const diskAudio = (await readdir(resolve(dir, 'audio'))).filter(f => f.endsWith('.m4a')).sort()
+const expectedAudio = [...AUDIO_FILES].sort()
+assert.deepEqual(diskAudio, expectedAudio, 'Built dist/audio files do not match AUDIO_MANIFEST')
+assert.deepEqual(Object.keys(embeddedAudio).sort(), expectedAudio, 'Embedded audio keys do not match AUDIO_MANIFEST')
+for (const file of expectedAudio) {
+  const expectedBytes = await readFile(resolve(dir, 'audio', file))
+  const actualBytes = Buffer.from(embeddedAudio[file], 'base64')
+  assert.ok(actualBytes.equals(expectedBytes), 'Embedded audio mismatch for ' + file)
+}
+
+const documentOnly=html.replace(script[0],'').replace(style[0],'').replace(audioMatch[0],'')
 for(const [,url] of documentOnly.matchAll(/(?:src|href)="([^"]+)"/g)){
   assert.ok(url.startsWith('data:')||url.startsWith('#'),'External reference '+url.slice(0,90))
 }
@@ -32,4 +46,4 @@ for(const [i,src] of actual.entries()){
   const file=await readFile(resolve(dir,expected[i]))
   assert.ok(src==='data:image/png;base64,'+file.toString('base64'),'Missing image '+expected[i])
 }
-console.log('Verified embedded game module, styles, '+actual.length+' images and local-only asset references.')
+console.log('Verified embedded game module, styles, '+actual.length+' images, '+expectedAudio.length+' audio files and local-only asset references.')

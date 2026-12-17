@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 // Keep Vite's regular build intact. Also make a self-contained copy for file://
@@ -17,5 +17,14 @@ for(const [,path] of html.matchAll(/src="(\.\/art\/[^"]+\.png)"/g)){
   const png=await readFile(resolve(dir,path))
   bundle=bundle.replace('src="'+path+'"',()=> 'src="data:image/png;base64,'+png.toString('base64')+'"')
 }
+const audioDir = resolve(dir, 'audio')
+const audioFiles = (await readdir(audioDir)).filter(f => f.endsWith('.m4a')).sort()
+const audioMap = {}
+for (const file of audioFiles) {
+  const data = await readFile(resolve(audioDir, file))
+  audioMap[file] = data.toString('base64')
+}
+const audioTag = '<script id="offline-audio" type="application/json">' + JSON.stringify(audioMap) + '</script>'
+bundle = bundle.replace('</body>', () => audioTag + '</body>')
 await writeFile(resolve(dir,'星空古路.html'),bundle)
-console.log('Offline game: dist/星空古路.html')
+console.log('Offline game: dist/星空古路.html (' + audioFiles.length + ' audio files embedded)')

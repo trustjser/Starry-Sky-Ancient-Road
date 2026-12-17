@@ -49,7 +49,7 @@
 
 ## 开发和打包
 
-使用 Node.js 22 和 npm。仓库内含本地美术素材、合成配乐、模型和着色器源码。
+使用 Node.js 22 和 npm。仓库内含本地美术素材、`public/audio/` 烘焙配乐/音效（如需在 macOS 重新烘焙音频，可运行 `npm run audio:build`）、模型和着色器源码。
 
 ```sh
 npm ci
@@ -58,6 +58,6 @@ npm test
 npm run build
 ```
 
-Vite 开发服务器默认只监听本机。构建会同时生成网站入口 `dist/index.html` 和单文件版 `dist/星空古路.html`，并校验后者内嵌的代码、样式与图片。部署网站时只需发布 `index.html`、`assets` 和 `art`。
+Vite 开发服务器默认只监听本机。构建会同时生成网站入口 `dist/index.html` 和单文件版 `dist/星空古路.html`，并校验后者内嵌的代码、样式、图片与音频。部署网站时只需发布 `index.html`、`assets`、`art` 和 `audio`。
 
-飞行规则在 [voyage.js](src/voyage.js) 与 [hazards.js](src/hazards.js)。[rituals.js](src/rituals.js) 负责序章、落地和运镜，[altar.js](src/altar.js) 与 [summit.js](src/summit.js) 构建两处场景。石台、鼎与聚气特效分别在 [dais.js](src/dais.js)、[ding.js](src/ding.js) 和 [incense.js](src/incense.js)。渲染在 [flight.js](src/flight.js) 与 [optics.js](src/optics.js)。[美术记录](ART.md) 包含位图文件及生成提示词。
+飞行规则在 [voyage.js](src/voyage.js) 与 [hazards.js](src/hazards.js)。[rituals.js](src/rituals.js) 负责序章、落地和运镜，[altar.js](src/altar.js) 与 [summit.js](src/summit.js) 构建两处场景。石台、鼎与聚气特效分别在 [dais.js](src/dais.js)、[ding.js](src/ding.js) 和 [incense.js](src/incense.js)。渲染在 [flight.js](src/flight.js) 与 [optics.js](src/optics.js)。混合音频引擎（`public/audio/` 烘焙配乐/音效与实时 Web Audio 合成回退）在 [src/audio/](src/audio/) 与 [audio.js](src/audio.js)。[美术记录](ART.md) 包含位图文件及生成提示词。
