@@ -1,0 +1,122 @@
+export const AUDIO_MANIFEST = Object.freeze([
+  // BGM (9 tracks)
+  { key: 'bgm-menu', file: 'bgm-menu.m4a', kind: 'bgm', priority: 'high' },
+  { key: 'bgm-intro', file: 'bgm-intro.m4a', kind: 'bgm', priority: 'high' },
+  { key: 'bgm-road', file: 'bgm-road.m4a', kind: 'bgm', priority: 'high' },
+  { key: 'bgm-abyss', file: 'bgm-abyss.m4a', kind: 'bgm', priority: 'low' },
+  { key: 'bgm-gate', file: 'bgm-gate.m4a', kind: 'bgm', priority: 'low' },
+  { key: 'bgm-dragon', file: 'bgm-dragon.m4a', kind: 'bgm', priority: 'low' },
+  { key: 'bgm-arrival', file: 'bgm-arrival.m4a', kind: 'bgm', priority: 'low' },
+  { key: 'bgm-summit', file: 'bgm-summit.m4a', kind: 'bgm', priority: 'low' },
+  { key: 'bgm-loss', file: 'bgm-loss.m4a', kind: 'bgm', priority: 'low' },
+
+  // SFX (24 samples)
+  { key: 'sfx-shot', file: 'sfx-shot.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-hit-wyvern', file: 'sfx-hit-wyvern.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-hit-eye', file: 'sfx-hit-eye.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-kill-wyvern', file: 'sfx-kill-wyvern.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-kill-eye', file: 'sfx-kill-eye.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-damage', file: 'sfx-damage.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-dash', file: 'sfx-dash.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-shield', file: 'sfx-shield.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-block', file: 'sfx-block.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-orb', file: 'sfx-orb.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-ritual', file: 'sfx-ritual.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-ascend', file: 'sfx-ascend.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-launch', file: 'sfx-launch.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-ray-warn', file: 'sfx-ray-warn.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-ray-fire', file: 'sfx-ray-fire.m4a', kind: 'sfx', priority: 'high' },
+  { key: 'sfx-pulsar-warn', file: 'sfx-pulsar-warn.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-pulsar-wave', file: 'sfx-pulsar-wave.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-blackhole-warn', file: 'sfx-blackhole-warn.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-stage', file: 'sfx-stage.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-dragon', file: 'sfx-dragon.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-win', file: 'sfx-win.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-land', file: 'sfx-land.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-dawn', file: 'sfx-dawn.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-loss', file: 'sfx-loss.m4a', kind: 'sfx', priority: 'low' },
+].map(entry => Object.freeze(entry)))
+
+export const AUDIO_FILES = Object.freeze(AUDIO_MANIFEST.map(a => a.file))
+
+export function decodeBase64(b64) {
+  const clean = b64.includes(',') ? b64.slice(b64.indexOf(',') + 1) : b64
+  const binary = globalThis.atob(clean)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes.buffer
+}
+
+export function readOfflineBundle(doc = globalThis.document) {
+  const el = doc?.getElementById?.('offline-audio')
+  if (!el?.textContent) return null
+  try {
+    const parsed = JSON.parse(el.textContent)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+export class AssetBank {
+  constructor(ctx, { document = globalThis.document, fetch = globalThis.fetch, baseUrl = './audio/' } = {}) {
+    this.ctx = ctx
+    this.doc = document
+    this.fetchFn = fetch
+    this.baseUrl = baseUrl
+    this.buffers = new Map()
+    this.disposed = false
+    this._offline = undefined
+    this._promise = null
+  }
+
+  get(key) {
+    return this.buffers.get(key) ?? null
+  }
+
+  get isReady() {
+    return this.buffers.size > 0
+  }
+
+  async _loadRaw(file) {
+    if (this._offline === undefined) this._offline = readOfflineBundle(this.doc)
+    if (this._offline && Object.hasOwn(this._offline, file)) {
+      return decodeBase64(this._offline[file])
+    }
+    if (!this.fetchFn) return null
+    const res = await this.fetchFn(this.baseUrl + file)
+    if (!res?.ok) return null
+    return res.arrayBuffer()
+  }
+
+  async _decodeOne(entry, onReady) {
+    if (this.disposed || this.buffers.has(entry.key)) return
+    try {
+      const raw = await this._loadRaw(entry.file)
+      if (!raw || this.disposed) return
+      const buffer = await this.ctx.decodeAudioData(raw.slice(0))
+      if (this.disposed) return
+      this.buffers.set(entry.key, buffer)
+      onReady?.(entry.key, buffer)
+    } catch {
+      // Isolated per-file fallback: caller falls back to procedural Web Audio synth.
+    }
+  }
+
+  preload(onReady) {
+    if (this._promise) return this._promise
+    const high = AUDIO_MANIFEST.filter(a => a.priority === 'high')
+    const low = AUDIO_MANIFEST.filter(a => a.priority === 'low')
+    this._promise = (async () => {
+      await Promise.all(high.map(entry => this._decodeOne(entry, onReady)))
+      if (this.disposed) return
+      await Promise.all(low.map(entry => this._decodeOne(entry, onReady)))
+    })()
+    return this._promise
+  }
+
+  dispose() {
+    this.disposed = true
+    this.buffers.clear()
+  }
+}
