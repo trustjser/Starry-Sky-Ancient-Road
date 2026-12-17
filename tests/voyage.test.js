@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Voyage, INTRO, ROUTE, X_LIMIT, Y_LIMIT, cooldown, stages } from '../src/voyage.js'
+import { Voyage, INTRO, ROUTE, RIDE, X_LIMIT, Y_LIMIT, cooldown, stages } from '../src/voyage.js'
 
 const frame = 1 / 60
 const events = (game, name) => game.events.filter(e => e.name === name).length
@@ -166,12 +166,14 @@ test('low and high random rolls produce different rides, with temporary protecti
   assert.equal(events(game, 'dragon'), 1)
   const hp = game.hp
   game.tick(frame)
-  assert.ok(game.speed > other.speed)
+  const rideSpeed = game.speed
+  assert.ok(rideSpeed > other.speed)
   game.hurt(24)
   assert.equal(game.hp, hp)
-  until(game, () => game.dragon === 0, 15, pilot)
+  until(game, () => game.dragon === 0, RIDE + 1, pilot)
   assert.equal(game.invincible, false)
-  assert.equal(game.speed, other.speed)
+  assert.ok(game.speed < rideSpeed)
+  assert.equal(game.speed, 26 + 3 * game.stage)
 })
 
 test('orbs heal up to full health and reduce cooldowns only when collected', () => {

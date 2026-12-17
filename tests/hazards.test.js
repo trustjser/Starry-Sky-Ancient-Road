@@ -23,14 +23,20 @@ function until(game, done, input = () => ({})) {
 }
 
 test('celestial encounters never share a ray or ride, even on a dash-heavy flight', () => {
-  for (const roll of [.2, .8]) {
+  const cases = [
+    // With RIDE=15, the three dragon rides span past the later encounter windows without overlapping them.
+    { roll: .2, dash: true, rides: 3, expected: ['pulsar'] },
+    { roll: .8, dash: true, rides: 0, expected: ['pulsar', 'blackHole', 'pulsar'] },
+    { roll: .8, dash: false, rides: 0, expected: ['pulsar', 'blackHole', 'pulsar'] }
+  ]
+  for (const { roll, dash, rides, expected } of cases) {
     const game = new Voyage(() => roll)
     game.launch()
     game.grace = 180 // Isolate scheduling from combat losses.
     const seen = []
     let previous = null
     for (let i = 0; i < 7500 && game.phase === 'flight'; i++) {
-      if (roll < .5) game.cast('dash')
+      if (dash) game.cast('dash')
       game.tick(dt)
       if (game.hazard) {
         if (game.hazard !== previous) seen.push(game.hazard.type)
@@ -41,8 +47,8 @@ test('celestial encounters never share a ray or ride, even on a dash-heavy fligh
       }
       previous = game.hazard
     }
-    assert.equal(game.stats.rides, roll < .5 ? 3 : 0)
-    assert.deepEqual(seen, ['pulsar', 'blackHole', 'pulsar'])
+    assert.equal(game.stats.rides, rides)
+    assert.deepEqual(seen, expected)
     assert.equal(game.hazard, null)
   }
 })
