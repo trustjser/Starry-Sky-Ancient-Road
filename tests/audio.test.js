@@ -4,6 +4,7 @@ import { MockAudioContext } from './helpers/mock-audio.js'
 import { AUDIO_MANIFEST, AssetBank, decodeBase64, readOfflineBundle } from '../src/audio/assets.js'
 import { AudioMixer } from '../src/audio/mixer.js'
 import { MusicDirector, resolveTrack } from '../src/audio/music.js'
+import { SfxEngine, resolveSfxKey } from '../src/audio/sfx.js'
 
 test('AUDIO_MANIFEST declares exact 9 BGM and 24 SFX entries with unique keys and files', () => {
   assert.equal(AUDIO_MANIFEST.length, 33)
@@ -168,4 +169,73 @@ test('MusicDirector plays procedural fallback pad before decode completes and sw
   assert.equal(ctx.sources[0].buffer, buf)
 
   music.dispose()
+})
+
+test('resolveSfxKey distinguishes enemies, hazards, and stage traversal without renaming events', () => {
+  assert.equal(resolveSfxKey('hit', { type: 'wyvern' }), 'sfx-hit-wyvern')
+  assert.equal(resolveSfxKey('hit', { type: 'eye' }), 'sfx-hit-eye')
+  assert.equal(resolveSfxKey('kill', { type: 'wyvern' }), 'sfx-kill-wyvern')
+  assert.equal(resolveSfxKey('kill', { type: 'eye' }), 'sfx-kill-eye')
+  assert.equal(resolveSfxKey('warning', {}), 'sfx-ray-warn')
+  assert.equal(resolveSfxKey('warning', { type: 'pulsar' }), 'sfx-pulsar-warn')
+  assert.equal(resolveSfxKey('warning', { type: 'blackHole' }), 'sfx-blackhole-warn')
+  assert.equal(resolveSfxKey('laser', {}), 'sfx-ray-fire')
+  assert.equal(resolveSfxKey('laser', { type: 'pulsar' }), 'sfx-pulsar-wave')
+  assert.equal(resolveSfxKey('stage', { stage: 1 }), 'sfx-stage')
+  assert.equal(resolveSfxKey('dragon', {}), 'sfx-dragon')
+  assert.equal(resolveSfxKey('hover', {}), null)
+})
+
+test('SfxEngine applies stereo panning, orb pentatonic ladder with timeout reset, cooldowns, ducking, and fallback synth', async () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  const fakeDoc = { getElementById: () => ({ textContent: JSON.stringify(bundle) }) }
+  const assets = new AssetBank(ctx, { document: fakeDoc })
+  await assets.preload()
+
+  const sfx = new SfxEngine(ctx, assets, mixer)
+
+  // Spatial panning for enemy kill on right edge (x = 6 -> pan = 0.75) + ducking
+  sfx.play('kill', { x: 6, type: 'eye' })
+  assert.equal(ctx.sources.at(-1).buffer.tag, 'sfx-kill-eye.m4a')
+  const panner = ctx.nodes.findLast(n => n.kind === 'panner')
+  assert.ok(Math.abs(panner.pan.value - 0.75) < 1e-6)
+  assert.ok(mixer.duckGain.gain.events.some(e => e.op === 'linear' && e.v < 0.9))
+
+  // Cooldown throttles rapid duplicate hit inside 60ms
+  const beforeHit = ctx.sources.length
+  sfx.play('hit', { x: -3, type: 'wyvern' })
+  sfx.play('hit', { x: -3, type: 'wyvern' })
+  assert.equal(ctx.sources.length, beforeHit + 1)
+
+  // Orb pentatonic combo ladder escalates pitch within 1.6s and resets after >1.6s
+  const rates = []
+  for (let i = 0; i < 3; i++) {
+    ctx.advance(0.2)
+    sfx.play('orb', { x: 0 })
+    rates.push(ctx.sources.at(-1).playbackRate.value)
+  }
+  assert.ok(rates[1] > rates[0] && rates[2] > rates[1], `expected rising orb pitch: ${rates}`)
+  ctx.advance(2.0)
+  sfx.play('orb', { x: 0 })
+  assert.ok(Math.abs(ctx.sources.at(-1).playbackRate.value - 1) < 1e-6)
+
+  // Real-time UI sounds always synthesize oscillators
+  const oscBefore = ctx.oscillators.length
+  sfx.play('hover')
+  sfx.play('click')
+  sfx.play('start')
+  assert.ok(ctx.oscillators.length > oscBefore + 4)
+
+  // Fallback synth works when assets are empty
+  const emptyAssets = new AssetBank(ctx, { document: null, fetch: null })
+  const fallbackSfx = new SfxEngine(ctx, emptyAssets, mixer)
+  const oscPreFallback = ctx.oscillators.length
+  ctx.advance(0.5)
+  fallbackSfx.play('dragon')
+  assert.ok(ctx.oscillators.length > oscPreFallback)
+
+  sfx.dispose()
+  fallbackSfx.dispose()
 })
