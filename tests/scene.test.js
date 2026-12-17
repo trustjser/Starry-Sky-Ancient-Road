@@ -27,14 +27,14 @@ test('the procession has nine independent moving skeletons and finite chain tran
   assert.ok(heads.every((h,i)=>h.position.distanceTo(start[i])>.1))
 })
 
-test('dragon sculpture equips UV-mapped PBR scale normal/roughness maps, rich anatomy and true forged stadium chain links', () => {
-  const { root, update } = createDragons()
+test('dragon sculpture equips UV-mapped PBR scale normal/roughness maps, 3D glossy eyes, feathered hair-card mane and forged stadium chain links', () => {
+  const { root, heads, update } = createDragons()
   update(12.4)
   const skinned = []
   root.traverse(node => {
     if (node.isSkinnedMesh) skinned.push(node)
   })
-  assert.equal(skinned.length, 18, 'expected 9 dragons x 2 skinned passes (hide + ember firelight)')
+  assert.equal(skinned.length, 36, 'expected 9 dragons x 4 skinned passes (hide + ember firelight + maneCore + maneWisp)')
 
   const hideMesh = skinned[0]
   const { position, normal, uv } = hideMesh.geometry.attributes
@@ -42,6 +42,33 @@ test('dragon sculpture equips UV-mapped PBR scale normal/roughness maps, rich an
   assert.ok(uv.array.every(Number.isFinite) && normal.array.every(Number.isFinite))
   assert.ok(position.count > 25000, `expected high-detail dragon sculpt (>25k shared vertices), got ${position.count}`)
   assert.ok(hideMesh.material.normalMap && hideMesh.material.roughnessMap, 'expected procedural PBR normalMap and roughnessMap on dragon hide')
+
+  // Verify dedicated feathered silk hair-card mane passes (alpha-tested dense core + wispy translucent outer veil)
+  const maneCore = skinned[2]
+  const maneWisp = skinned[3]
+  const hairTex = maneCore.material.uniforms?.hairMap?.value
+  assert.ok(hairTex?.isDataTexture, 'expected procedural multi-strand hair texture on maneCore')
+  let opaqueHair = 0, clearHair = 0
+  for (let i = 3; i < hairTex.image.data.length; i += 4) {
+    if (hairTex.image.data[i] > 180) opaqueHair++
+    else if (hairTex.image.data[i] < 30) clearHair++
+  }
+  const texPixels = hairTex.image.width * hairTex.image.height
+  assert.ok(opaqueHair > texPixels * 0.20, `expected dense hair strand alpha (>20% opaque pixels), got ${(100 * opaqueHair / texPixels).toFixed(1)}%`)
+  assert.ok(clearHair > texPixels * 0.15, `expected feathered transparent hair gaps (>15% clear pixels), got ${(100 * clearHair / texPixels).toFixed(1)}%`)
+  assert.ok(maneWisp.material.transparent && !maneWisp.material.depthWrite, 'expected soft translucent wispy outer mane veil')
+  assert.ok(maneCore.geometry.attributes.position.count > 6000, 'expected dense feathered hair-card mane geometry')
+
+  // Verify dedicated 3D glossy sculpted dragon eyes attached to each head bone (2 eyes per dragon = 18 total)
+  const eyes = []
+  for (const head of heads) {
+    head.traverse(node => {
+      if (node.isMesh && node.name === 'dragon-eye') eyes.push(node)
+    })
+  }
+  assert.equal(eyes.length, 18, 'expected 18 dedicated 3D glossy dragon eyeballs (2 per dragon head)')
+  const eyeFrag = eyes[0].material.fragmentShader
+  assert.ok(eyeFrag && !/pow\(\s*max\(\s*0\.?0*\s*,/.test(eyeFrag), 'expected NaN-safe custom dragon iris/cornea shader')
 
   // Verify forged chain links have elongated stadium geometry natively rather than 8x non-uniform torus stretching
   const chains = root.children.find(o => o.isInstancedMesh)
