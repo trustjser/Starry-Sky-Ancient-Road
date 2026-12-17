@@ -40,7 +40,7 @@ export class Soundscape {
         return
       }
     }
-    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {})
+    if (this.ctx.state !== 'running') this.ctx.resume().then(() => this._applyState()).catch(() => {})
     this._applyState()
   }
 
@@ -95,7 +95,7 @@ export class Soundscape {
 
   play(event, ctx = {}) {
     if (!this.ctx || !this.sfx || !this.effects || this.state.hidden) return
-    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {})
+    if (this.ctx.state !== 'running') this.ctx.resume().then(() => this._applyState()).catch(() => {})
     this.sfx.play(event, ctx)
   }
 

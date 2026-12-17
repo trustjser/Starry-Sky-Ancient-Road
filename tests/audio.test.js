@@ -465,3 +465,76 @@ test('AudioMixer.duck and MusicDirector fade-outs invoke cancelAndHoldAtTime cle
   fallbackMixer.dispose()
   mixer.dispose()
 })
+
+test('AssetBank invokes globalThis.fetch with global receiver (avoiding browser Illegal invocation)', async () => {
+  const prevFetch = globalThis.fetch
+  const requested = []
+  globalThis.fetch = async function strictWindowFetch(url) {
+    if (this !== globalThis) {
+      throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+    }
+    requested.push(url)
+    const name = url.split('/').pop()
+    return { ok: true, async arrayBuffer() { return new TextEncoder().encode(name).buffer } }
+  }
+  try {
+    const ctx = new MockAudioContext()
+    const bank = new AssetBank(ctx, { document: null })
+    await bank.preload()
+    assert.equal(requested.length, 33)
+    assert.equal(bank.get('bgm-menu')?.tag, 'bgm-menu.m4a')
+    assert.equal(bank.get('sfx-shot')?.tag, 'sfx-shot.m4a')
+  } finally {
+    globalThis.fetch = prevFetch
+  }
+})
+
+test('AssetBank.ensure prioritizes a low-priority track immediately without double-fetching', async () => {
+  const requested = []
+  const fakeFetch = async url => {
+    requested.push(url)
+    const name = url.split('/').pop()
+    return { ok: true, async arrayBuffer() { return new TextEncoder().encode(name).buffer } }
+  }
+  const ctx = new MockAudioContext()
+  const bank = new AssetBank(ctx, { document: null, fetch: fakeFetch })
+  const ready = []
+  await bank.ensure('bgm-dragon', key => ready.push(key))
+  assert.deepEqual(ready, ['bgm-dragon'])
+  assert.equal(bank.get('bgm-dragon')?.tag, 'bgm-dragon.m4a')
+  assert.equal(requested.filter(u => u.endsWith('bgm-dragon.m4a')).length, 1)
+
+  await bank.preload()
+  assert.equal(requested.filter(u => u.endsWith('bgm-dragon.m4a')).length, 1)
+})
+
+test('Soundscape.unlock activates music when AudioContext.resume resolves even without onstatechange', async () => {
+  const prevAudio = globalThis.AudioContext
+  const prevDoc = globalThis.document
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  let lastCtx = null
+  globalThis.AudioContext = class extends MockAudioContext {
+    constructor(opts) {
+      super({ ...opts, state: 'suspended' })
+      lastCtx = this
+    }
+    resume() {
+      return Promise.resolve().then(() => { this.state = 'running' })
+    }
+  }
+  globalThis.document = { getElementById: id => id === 'offline-audio' ? { textContent: JSON.stringify(bundle) } : null }
+
+  try {
+    const sound = new Soundscape()
+    sound.unlock()
+    await Promise.resolve()
+    await sound.assets.preload()
+    assert.equal(lastCtx.state, 'running')
+    assert.equal(sound.musicDir.currentKey, 'bgm-menu')
+    assert.ok(sound.musicDir.active?.src, 'expected real AudioBufferSourceNode playing bgm-menu after resume')
+    sound.dispose()
+  } finally {
+    globalThis.AudioContext = prevAudio
+    globalThis.document = prevDoc
+  }
+})

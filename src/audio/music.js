@@ -143,6 +143,7 @@ export class MusicDirector {
     if (!buffer) {
       this._stopActive(fade)
       this._startFallback(target.key, fade)
+      this.assets.ensure?.(target.key, key => this.onAssetReady(key))
       return
     }
     this._stopFallback(Math.min(0.4, fade))

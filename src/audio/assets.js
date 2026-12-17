@@ -59,12 +59,18 @@ export function readOfflineBundle(doc = globalThis.document) {
 }
 
 export class AssetBank {
-  constructor(ctx, { document = globalThis.document, fetch = globalThis.fetch, baseUrl = './audio/' } = {}) {
+  constructor(ctx, { document = globalThis.document, fetch, baseUrl = './audio/' } = {}) {
     this.ctx = ctx
     this.doc = document
-    this.fetchFn = fetch
+    const rawFetch = fetch === undefined ? globalThis.fetch : fetch
+    this.fetchFn = rawFetch
+      ? (rawFetch === globalThis.fetch ? (...args) => globalThis.fetch(...args) : rawFetch)
+      : null
     this.baseUrl = baseUrl
     this.buffers = new Map()
+    this.errors = new Map()
+    this._inflight = new Map()
+    this._callbacks = new Map()
     this.disposed = false
     this._offline = undefined
     this._promise = null
@@ -84,23 +90,59 @@ export class AssetBank {
       return decodeBase64(this._offline[file])
     }
     if (!this.fetchFn) return null
-    const res = await this.fetchFn(this.baseUrl + file)
+    const fetchFn = this.fetchFn
+    const res = await fetchFn(this.baseUrl + file)
     if (!res?.ok) return null
     return res.arrayBuffer()
   }
 
-  async _decodeOne(entry, onReady) {
-    if (this.disposed || this.buffers.has(entry.key)) return
-    try {
-      const raw = await this._loadRaw(entry.file)
-      if (!raw || this.disposed) return
-      const buffer = await this.ctx.decodeAudioData(raw.slice(0))
-      if (this.disposed) return
-      this.buffers.set(entry.key, buffer)
-      onReady?.(entry.key, buffer)
-    } catch {
-      // Isolated per-file fallback: caller falls back to procedural Web Audio synth.
+  _notifyReady(key, buffer) {
+    const cbs = this._callbacks.get(key)
+    if (!cbs) return
+    this._callbacks.delete(key)
+    for (const cb of cbs) cb(key, buffer)
+  }
+
+  _decodeOne(entry, onReady) {
+    if (this.disposed) return Promise.resolve()
+    const cached = this.buffers.get(entry.key)
+    if (cached) {
+      onReady?.(entry.key, cached)
+      return Promise.resolve()
     }
+    if (onReady) {
+      let cbs = this._callbacks.get(entry.key)
+      if (!cbs) {
+        cbs = new Set()
+        this._callbacks.set(entry.key, cbs)
+      }
+      cbs.add(onReady)
+    }
+    const existing = this._inflight.get(entry.key)
+    if (existing) return existing
+    const task = (async () => {
+      try {
+        const raw = await this._loadRaw(entry.file)
+        if (!raw || this.disposed) return
+        const buffer = await this.ctx.decodeAudioData(raw.slice(0))
+        if (this.disposed) return
+        this.buffers.set(entry.key, buffer)
+        this._notifyReady(entry.key, buffer)
+      } catch (err) {
+        this.errors.set(entry.key, err)
+      } finally {
+        this._inflight.delete(entry.key)
+        this._callbacks.delete(entry.key)
+      }
+    })()
+    this._inflight.set(entry.key, task)
+    return task
+  }
+
+  ensure(key, onReady) {
+    const entry = AUDIO_MANIFEST.find(a => a.key === key)
+    if (!entry) return Promise.resolve()
+    return this._decodeOne(entry, onReady)
   }
 
   preload(onReady) {
@@ -118,5 +160,8 @@ export class AssetBank {
   dispose() {
     this.disposed = true
     this.buffers.clear()
+    this.errors.clear()
+    this._inflight.clear()
+    this._callbacks.clear()
   }
 }
