@@ -5,6 +5,7 @@ import { AUDIO_MANIFEST, AssetBank, decodeBase64, readOfflineBundle } from '../s
 import { AudioMixer } from '../src/audio/mixer.js'
 import { MusicDirector, resolveTrack } from '../src/audio/music.js'
 import { SfxEngine, resolveSfxKey } from '../src/audio/sfx.js'
+import { Soundscape } from '../src/audio.js'
 
 test('AUDIO_MANIFEST declares exact 9 BGM and 24 SFX entries with unique keys and files', () => {
   assert.equal(AUDIO_MANIFEST.length, 33)
@@ -238,4 +239,67 @@ test('SfxEngine applies stereo panning, orb pentatonic ladder with timeout reset
 
   sfx.dispose()
   fallbackSfx.dispose()
+})
+
+test('Soundscape sync drives pause filter, low-HP heartbeat/darkening, black-hole rumble, pulsar charge, and dash escape', async () => {
+  const prevAudio = globalThis.AudioContext
+  const prevDoc = globalThis.document
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  let lastCtx = null
+  globalThis.AudioContext = class extends MockAudioContext {
+    constructor(opts) { super(opts); lastCtx = this }
+  }
+  globalThis.document = { getElementById: id => id === 'offline-audio' ? { textContent: JSON.stringify(bundle) } : null }
+
+  try {
+    const sound = new Soundscape()
+    sound.unlock()
+    assert.ok(lastCtx)
+    await sound.assets.preload()
+
+    // Normal flight: filter open at 20000Hz, wind audible
+    sound.sync({ phase: 'flight', stage: 0, speed: 29, hp: 100, dash: 0, shield: 0, dragon: 0, hazard: null, paused: false, hidden: false, t: 12, arrival: 0 })
+    assert.equal(sound.mixer.musicFilter.frequency.value, 20000)
+    assert.ok(sound.ambience.windGain.gain.value > 0.01)
+
+    // Pause darkens filter to 550Hz and silences ambience
+    sound.sync({ phase: 'flight', stage: 0, speed: 29, hp: 100, dash: 0, shield: 0, dragon: 0, hazard: null, paused: true, hidden: false, t: 12, arrival: 0 })
+    assert.equal(sound.mixer.musicFilter.frequency.value, 550)
+    assert.equal(sound.mixer.ambienceGain.gain.value, 0)
+
+    // Low HP (< 35) darkens music to 1800Hz and triggers heartbeat thumps
+    const oscBeforeHb = lastCtx.oscillators.length
+    lastCtx.advance(1.0)
+    sound.sync({ phase: 'flight', stage: 1, speed: 32, hp: 20, dash: 0, shield: 0, dragon: 0, hazard: null, paused: false, hidden: false, t: 40, arrival: 0 })
+    assert.equal(sound.mixer.musicFilter.frequency.value, 1800)
+    assert.ok(lastCtx.oscillators.length >= oscBeforeHb + 2, 'expected lub-dub heartbeat oscillators')
+
+    // Healing back to >= 35 restores filter to 20000Hz
+    sound.sync({ phase: 'flight', stage: 1, speed: 32, hp: 40, dash: 0, shield: 0, dragon: 0, hazard: null, paused: false, hidden: false, t: 41, arrival: 0 })
+    assert.equal(sound.mixer.musicFilter.frequency.value, 20000)
+
+    // Black hole rumble rises, then dash slashes it by 80%
+    sound.sync({ phase: 'flight', stage: 1, speed: 29, hp: 80, dash: 0, shield: 0, dragon: 0, hazard: { type: 'blackHole', progress: 0.5, x: 1, y: 0 }, x: 0, y: 0, paused: false, hidden: false })
+    const bhPull = sound.ambience.bhGain.gain.value
+    assert.ok(bhPull > 0.08)
+    sound.sync({ phase: 'flight', stage: 1, speed: 69, hp: 80, dash: 1.0, shield: 0, dragon: 0, hazard: { type: 'blackHole', progress: 0.5, x: 1, y: 0 }, x: 0, y: 0, paused: false, hidden: false })
+    assert.ok(sound.ambience.bhGain.gain.value < bhPull * 0.35)
+
+    // Pulsar charge sweeps up then silences after beat >= 0.55
+    sound.sync({ phase: 'flight', stage: 0, speed: 26, hp: 90, dash: 0, shield: 0, dragon: 0, hazard: { type: 'pulsar', beat: 0.45 }, paused: false, hidden: false })
+    assert.ok(sound.ambience.pulsarGain.gain.value > 0.04)
+    assert.ok(sound.ambience.pulsarOsc.frequency.value > 600)
+    sound.sync({ phase: 'flight', stage: 0, speed: 26, hp: 90, dash: 0, shield: 0, dragon: 0, hazard: { type: 'pulsar', beat: 0.65 }, paused: false, hidden: false })
+    assert.equal(sound.ambience.pulsarGain.gain.value, 0)
+
+    // Shield hum activates while shield > 0
+    sound.sync({ phase: 'flight', stage: 0, speed: 26, hp: 90, dash: 0, shield: 2.5, dragon: 0, hazard: null, paused: false, hidden: false })
+    assert.ok(sound.ambience.shieldGain.gain.value > 0.03)
+
+    sound.dispose()
+    assert.equal(lastCtx.closed, true)
+  } finally {
+    globalThis.AudioContext = prevAudio
+    globalThis.document = prevDoc
+  }
 })
