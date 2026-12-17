@@ -42,8 +42,12 @@ const expected=imgSources(entry)
 const actual=imgSources(documentOnly)
 assert.equal(expected.length,7)
 assert.equal(actual.length,expected.length)
+const diskArt = (await readdir(resolve(dir, 'art'))).sort()
+const expectedArt = expected.map(p => p.replace(/^\.\/art\//, '')).sort()
+assert.deepEqual(diskArt, expectedArt, 'dist/art files must match referenced WebP images only')
 for(const [i,src] of actual.entries()){
+  assert.ok(expected[i].endsWith('.webp'), 'Expected WebP art asset: '+expected[i])
   const file=await readFile(resolve(dir,expected[i]))
-  assert.ok(src==='data:image/png;base64,'+file.toString('base64'),'Missing image '+expected[i])
+  assert.ok(src==='data:image/webp;base64,'+file.toString('base64'),'Missing image '+expected[i])
 }
 console.log('Verified embedded game module, styles, '+actual.length+' images, '+expectedAudio.length+' audio files and local-only asset references.')

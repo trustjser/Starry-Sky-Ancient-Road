@@ -13,9 +13,10 @@ const js = await contents(jsTag)
 const css = await contents(cssTag)
 let bundle=html.replace(jsTag[0],()=>'<script type="module">'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
   .replace(cssTag[0],()=>'<style>'+css+'</style>')
-for(const [,path] of html.matchAll(/src="(\.\/art\/[^"]+\.png)"/g)){
-  const png=await readFile(resolve(dir,path))
-  bundle=bundle.replace('src="'+path+'"',()=> 'src="data:image/png;base64,'+png.toString('base64')+'"')
+const mime = { '.png': 'image/png', '.webp': 'image/webp' }
+for(const [,path,ext] of html.matchAll(/src="(\.\/art\/[^"]+(\.(?:png|webp)))"/g)){
+  const img=await readFile(resolve(dir,path))
+  bundle=bundle.replace('src="'+path+'"',()=> 'src="data:'+mime[ext]+';base64,'+img.toString('base64')+'"')
 }
 const audioDir = resolve(dir, 'audio')
 const audioFiles = (await readdir(audioDir)).filter(f => f.endsWith('.m4a')).sort()
