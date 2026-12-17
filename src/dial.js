@@ -1,6 +1,8 @@
 import { sigil } from './sigils.js'
 // Engraved brass sky chart. Rasterize once, then rotate the whole dial slowly.
 export function drawDial(canvas) {
+  canvas.width = 1400
+  canvas.height = 1400
   const c=canvas.getContext('2d')
   const tau=Math.PI*2
   c.translate(700,700)

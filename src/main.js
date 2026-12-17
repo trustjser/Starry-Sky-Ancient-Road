@@ -3,11 +3,15 @@ import { Soundscape } from './audio.js'
 import { Voyage, ARRIVAL, ROUTE, stages, cooldown, clamp } from './voyage.js'
 import { hazardMessage } from './hazards.js'
 import { drawDial } from './dial.js'
+import { setupViewportGuard, viewportSize } from './viewport.js'
+import { registerPwa } from './pwa.js'
+
+registerPwa()
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
 const skillButtons = all('[data-skill]')
-const home = $('home'), world = $('world'), dialog = $('panel'), sound = new Soundscape()
+const app = $('app'), home = $('home'), world = $('world'), dialog = $('panel'), sound = new Soundscape()
 const defaults = {music:60,effects:75,muted:false,quality:'normal',shake:true}
 const prefs = {...defaults}
 try { Object.assign(prefs,JSON.parse(localStorage.getItem('star-road-preferences'))) } catch {}
@@ -35,16 +39,15 @@ function menuParticles(t) {
     motes.fill()
   }
 }
-function resize(){
-  motes.canvas.width=innerWidth
-  motes.canvas.height=innerHeight
+function resize(size = viewportSize(app)){
+  motes.canvas.width=size.width
+  motes.canvas.height=size.height
   if(flight){
-    flight.resize(prefs.quality)
+    flight.resize(prefs.quality,size.width,size.height)
     if(game && activePanel) flight.draw(game,0,false)
   }
 }
-window.addEventListener('resize',resize)
-resize()
+const viewportGuard = setupViewportGuard(resize, app)
 
 function save(){
   try { localStorage.setItem('star-road-preferences',JSON.stringify(prefs)) } catch {}
@@ -78,7 +81,8 @@ $('quality').onchange=e=>{
   prefs.quality=e.target.value
   save()
   if(flight) {
-    flight.resize(prefs.quality)
+    const {width,height}=viewportSize(app)
+    flight.resize(prefs.quality,width,height)
     if(game)flight.draw(game,0,false)
   }
 }
@@ -148,6 +152,7 @@ function openPanel(id,title) {
 function closePanel(){
   activePanel=null
   dialog.close()
+  viewportGuard.sync()
   last=performance.now()
   mood()
 }
@@ -310,7 +315,7 @@ async function start(preview=''){
     await nextFrame()
     flight ??= new Flight($('flight'))
     flight.reset()
-    flight.resize(prefs.quality)
+    viewportGuard.sync()
     game=new Voyage()
     previewEnding=preview==='summit'
     if(previewEnding){
@@ -426,6 +431,7 @@ for(const b of skillButtons) {
   b.onclick=e=>{ if(e.detail===0&&game&&!activePanel) game.cast(b.dataset.skill) }
 }
 $('flight').onpointerdown=e=>{
+  if(e.pointerType!=='mouse')e.preventDefault()
   if(game?.phase==='win')world.classList.remove('quiet')
   if(game?.phase!=='flight'||activePanel||e.button!==0)return
   if(e.pointerType==='mouse')fire(e)

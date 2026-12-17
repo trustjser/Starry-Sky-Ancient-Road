@@ -1,8 +1,11 @@
 :root{color-scheme:dark;--gold:#edd298;--ivory:#fff2d4;--ink:#050e1c;--ui:"Songti SC","STSong","Noto Serif CJK SC","SimSun","Songti TC",serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-body{margin:0;overflow:hidden;color:var(--ivory);background:var(--ink);font-family:var(--ui);user-select:none;-webkit-user-select:none}
-body,button,#app{touch-action:none}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:none;-webkit-touch-callout:none}
+body{position:fixed;inset:0;height:100dvh;color:var(--ivory);background:var(--ink);font-family:var(--ui);user-select:none;-webkit-user-select:none}
+html,body,#app,#home,#world,#flight,#hud,#skills,#skills *,button{touch-action:none}
+dialog button,dialog select{touch-action:manipulation}
+dialog input[type=range]{touch-action:pan-x}
 button,input,select{cursor:pointer;color:inherit;font:inherit}
 button{border:0;padding:0;letter-spacing:.11em;background:none;outline-offset:6px;transition:filter .25s,color .25s,background .25s,transform .22s}
 button:focus-visible{outline:1px solid #ffcd6d}
@@ -11,7 +14,8 @@ button:active{transform:scale(.965)}
 svg{width:1.35em;height:1.35em;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0}
 .symbols{position:absolute;width:0;height:0}
 h1,h2,p,dl,dd{margin:0}
-#app,#home,#world,#motes,#flight,#sky,#sky img,.cover,.vignette,#flash,#home:before,#home:after,#intro,#hud,#preparing{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+#app{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
+#home,#world,#motes,#flight,#sky,#sky img,.cover,.vignette,#flash,#home:before,#home:after,#intro,#hud,#preparing{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 #sky img,.cover{object-fit:cover;object-position:65% 51%;pointer-events:none}
 #home:after{content:"";background:linear-gradient(0deg,#01091587,transparent 17%),linear-gradient(90deg,#02122542,transparent 60%);pointer-events:none}
 #home>.mainmenu{position:absolute;z-index:1;left:23.4%;top:50%;transform:translate(-50%,-50%);width:min(35.6vw,74vh);text-align:center;display:flex;flex-direction:column;align-items:center}
@@ -161,7 +165,7 @@ select{background:#0f263b;border:1px solid #957949;padding:6px 15px}
   .crown{display:none}
   dialog section>button:not(.primary){margin-top:13px}
 }
-@media (pointer:coarse){#skills kbd{display:none}}
+@media (pointer:coarse){#skills kbd{display:none}select,input{font-size:16px}}
 
 /* Open the frame for the dragon procession. */
 #world:before,#world:after{content:"";pointer-events:none;position:absolute;left:0;right:0;z-index:2;height:0;background:#010407;transition:height .48s ease}

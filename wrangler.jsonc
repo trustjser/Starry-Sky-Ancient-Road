@@ -1,0 +1,8 @@
+// wrangler.jsonc
+{
+  "name": "sky-road",
+  "compatibility_date": "2026-12-15",
+  "assets": {
+    "directory": "./dist" // 指定你的输出目录，如 ./dist、./build、./website
+  }
+}

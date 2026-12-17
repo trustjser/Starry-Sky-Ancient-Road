@@ -50,4 +50,22 @@ for(const [i,src] of actual.entries()){
   const file=await readFile(resolve(dir,expected[i]))
   assert.ok(src==='data:image/webp;base64,'+file.toString('base64'),'Missing image '+expected[i])
 }
-console.log('Verified embedded game module, styles, '+actual.length+' images, '+expectedAudio.length+' audio files and local-only asset references.')
+
+// Verify PWA manifest, icons, and generated Service Worker in dist/.
+assert.ok(/<link rel="manifest" href="\.\/manifest\.webmanifest">/.test(entry), 'Missing PWA manifest link in dist/index.html')
+const manifest = JSON.parse(await read('manifest.webmanifest'))
+assert.ok(manifest.name && manifest.short_name && manifest.start_url === './')
+assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 3)
+for (const icon of manifest.icons) {
+  const bytes = await readFile(resolve(dir, icon.src))
+  assert.ok(bytes.length > 0, 'Empty PWA icon ' + icon.src)
+}
+const appleIcon = await readFile(resolve(dir, 'icons/apple-touch-icon.png'))
+assert.ok(appleIcon.length > 0, 'Missing apple-touch-icon.png')
+const swSource = await read('sw.js')
+const swSyntax = spawnSync(process.execPath, ['--check'], { input: swSource, encoding: 'utf8' })
+assert.equal(swSyntax.status, 0, swSyntax.stderr)
+for (const art of expectedArt) {
+  assert.ok(swSource.includes('./art/' + art), 'Service Worker missing precached art: ' + art)
+}
+console.log('Verified embedded game module, styles, '+actual.length+' images, '+expectedAudio.length+' audio files, PWA manifest/SW, and local-only asset references.')

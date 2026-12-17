@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build --base=./ && node scripts/optimize-art.mjs && node scripts/offline.mjs && node scripts/check-offline.mjs",
+    "build": "vite build --base=./ && node scripts/optimize-art.mjs && node scripts/generate-sw.mjs && node scripts/offline.mjs && node scripts/check-offline.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test",
-    "audio:build": "node scripts/audio/build-audio.mjs"
+    "audio:build": "node scripts/audio/build-audio.mjs",
+    "icons:build": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

@@ -13,6 +13,12 @@ const js = await contents(jsTag)
 const css = await contents(cssTag)
 let bundle=html.replace(jsTag[0],()=>'<script type="module">'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
   .replace(cssTag[0],()=>'<style>'+css+'</style>')
+  .replace(/<link rel="manifest"[^>]*>\s*/g, '')
+const touchIcon = bundle.match(/<link rel="apple-touch-icon"[^>]*href="(\.\/icons\/[^"]+\.png)"[^>]*>/)
+if (touchIcon) {
+  const icon = await readFile(resolve(dir, touchIcon[1]))
+  bundle = bundle.replace('href="' + touchIcon[1] + '"', () => 'href="data:image/png;base64,' + icon.toString('base64') + '"')
+}
 const mime = { '.png': 'image/png', '.webp': 'image/webp' }
 for(const [,path,ext] of html.matchAll(/src="(\.\/art\/[^"]+(\.(?:png|webp)))"/g)){
   const img=await readFile(resolve(dir,path))

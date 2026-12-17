@@ -186,14 +186,16 @@ export class Flight {
     this.surge=0
   }
 
-  resize(quality) {
+  resize(quality, width = innerWidth, height = innerHeight) {
     this.renderer.shadowMap.enabled=quality!=='low'
-    const aspect = innerWidth/innerHeight
-    this.camera.aspect=aspect
+    const w = Math.max(1, width)
+    const h = Math.max(1, height)
+    this.camera.aspect=w/h
+    this.camera.updateProjectionMatrix()
     const ratio = Math.min(devicePixelRatio,quality==='high'?2:quality==='low'?1:1.5)
     const maxPixels = quality==='high'?3100000:quality==='low'?440000:1500000
-    this.renderer.setPixelRatio(Math.min(ratio,Math.sqrt(maxPixels/(innerWidth*innerHeight))))
-    this.renderer.setSize(innerWidth,innerHeight,false)
+    this.renderer.setPixelRatio(Math.min(ratio,Math.sqrt(maxPixels/(w*h))))
+    this.renderer.setSize(w,h,false)
     this.optics.resize(quality)
     this.shield.resize(this.renderer.domElement.height)
   }
