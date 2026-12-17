@@ -43,7 +43,7 @@ function addFilteredNoiseSweep(dst, startSec, durSec, fStart, fEnd, Q = 1.2, pan
   let low = 0, band = 0
   for (let i = 0; i < n; i++) {
     const u = i / Math.max(1, n - 1)
-    const fc = clamp(fStart * (fEnd / Math.max(20, fStart)) ** u, 40, SR * 0.42)
+    const fc = clamp(fStart * (fEnd / Math.max(20, fStart)) ** u, 40, SR * 0.24)
     const f = 2 * Math.sin(Math.PI * fc / SR)
     const q = 1 / Math.max(0.5, Q)
     const high = raw[i] - low - q * band
@@ -152,11 +152,13 @@ async function sfxShot() {
   const buf = createStereo(0.24)
   // Razor sword-qi metallic ring + FM blade snap + air slash
   addSubPunch(buf, 0, 0.055, 220, 68, 0.36, 1.8, 38, 0)
+  let phase = 0
   addStereo(buf, 0, 0.14, 0, t => {
     const env = Math.min(1, t / 0.0012) * Math.exp(-t * 24)
     const mod = Math.sin(2 * Math.PI * 620 * t) * 1.8 * Math.exp(-t * 35)
     const sweep = 980 + 760 * Math.exp(-t * 32)
-    return Math.sin(2 * Math.PI * sweep * t + mod) * env * 0.34
+    phase += (2 * Math.PI * sweep) / SR
+    return Math.sin(phase + mod) * env * 0.34
   })
   addModalPartials(buf, 0, 0.19, 0.06, 1680, [
     [1.0, 0.7, 22],
@@ -252,10 +254,12 @@ async function sfxDash() {
   addSubPunch(buf, 0, 0.22, 195, 42, 0.64, 1.8, 12, 0)
   addFilteredNoiseSweep(buf, 0.0, 0.58, 420, 5800, 1.2, -0.65, 0.55, 0.52, 77, 0.015, 4.2)
   addFilteredNoiseSweep(buf, 0.06, 0.64, 5200, 380, 1.3, 0.55, -0.65, 0.46, 78, 0.02, 4.5)
+  let phase = 0
   addStereo(buf, 0.02, 0.52, 0.1, t => {
     const f = 880 + 1320 * (1 - Math.exp(-t * 8))
+    phase += (2 * Math.PI * f) / SR
     const env = Math.min(1, t / 0.015) * Math.exp(-t * 6.5)
-    return (Math.sin(2 * Math.PI * f * t) + 0.4 * Math.sin(2 * Math.PI * f * 1.5 * t)) * env * 0.20
+    return (Math.sin(phase) + 0.4 * Math.sin(phase * 1.5)) * env * 0.20
   })
   const verb = applyReverb(buf.L, buf.R, { wet: 0.18, decay: 0.66, preDelayMs: 14, dampHz: 9000 })
   return { ...applyFadeEdges(verb, 0.001, 0.05), bitrate: 80000, targetRmsDb: -12.4, peakDb: -1.0, softDrive: 1.28 }
@@ -327,10 +331,12 @@ async function sfxRayWarn() {
     [0.26, 1174, 1661, 0.18],
   ]
   for (const [st, f0, f1, pan] of pulses) {
+    let phase = 0
     addStereo(buf, st, 0.24, pan, (t, u) => {
       const f = f0 + (f1 - f0) * u
+      phase += (2 * Math.PI * f) / SR
       const env = Math.min(1, t / 0.004) * Math.exp(-t * 9.5) * Math.min(1, (0.24 - t) / 0.02)
-      const s = Math.sin(2 * Math.PI * f * t) * 0.7 + Math.sin(2 * Math.PI * f * 2 * t) * 0.32
+      const s = Math.sin(phase) * 0.7 + Math.sin(phase * 2) * 0.32
       return Math.tanh(s * 1.4) * env * 0.42
     })
     addModalPartials(buf, st, 0.26, pan, f1, [
@@ -347,10 +353,13 @@ async function sfxRayFire() {
   const buf = createStereo(1.15)
   // Blazing cosmic ray plasma roar + thunderbolt transient
   addSubPunch(buf, 0, 0.65, 220, 36, 0.85, 2.5, 4.8, 0)
+  let phase = 0
   addStereo(buf, 0, 1.08, 0, t => {
     const f = 52 + 190 * Math.exp(-t * 4.5)
+    phase += f / SR
+    phase -= Math.floor(phase)
     const am = 0.75 + 0.25 * Math.sin(2 * Math.PI * 38 * t)
-    const saw = 2 * ((f * t) % 1) - 1
+    const saw = 2 * phase - 1
     const env = Math.min(1, t / 0.006) * Math.exp(-t * 2.8) * Math.min(1, (1.08 - t) / 0.08)
     return Math.tanh(saw * 2.1) * am * env * 0.40
   })
@@ -385,11 +394,15 @@ async function sfxPulsarWave() {
   const buf = createStereo(1.18)
   // Heavy expanding EMP shockwave + metallic comb/phaser ring
   addSubPunch(buf, 0, 0.72, 145, 32, 0.85, 2.2, 4.2, 0)
+  let phase = 0
+  let phasePartial = 0
   addStereo(buf, 0, 1.05, 0, (t, u) => {
     const fSweep = 1600 * (120 / 1600) ** (u ** 0.75)
+    phase += (2 * Math.PI * fSweep) / SR
+    phasePartial += (2 * Math.PI * fSweep * 1.414) / SR
     const mod = Math.sin(2 * Math.PI * 19 * t) * 2.2 * Math.exp(-t * 2.2)
     const env = Math.min(1, t / 0.004) * Math.exp(-t * 3.0) * Math.min(1, (1.05 - t) / 0.08)
-    return (Math.sin(2 * Math.PI * fSweep * t + mod) * 0.55 + Math.sin(2 * Math.PI * fSweep * 1.414 * t) * 0.32) * env * 0.36
+    return (Math.sin(phase + mod) * 0.55 + Math.sin(phasePartial) * 0.32) * env * 0.36
   })
   addFilteredNoiseSweep(buf, 0, 1.05, 4800, 190, 1.6, -0.7, 0.7, 0.56, 141, 0.003, 2.8)
   const verb = applyReverb(buf.L, buf.R, { wet: 0.22, decay: 0.74, preDelayMs: 16, dampHz: 8400 })
@@ -399,11 +412,15 @@ async function sfxPulsarWave() {
 async function sfxBlackholeWarn() {
   const buf = createStereo(1.35)
   // Gravitational collapse sub-bass groan + sucked-in dark whoosh
+  let phase = 0
+  let pulsePhase = 0
   addStereo(buf, 0, 1.28, 0, (t, u) => {
     const f = 92 * (34 / 92) ** (u ** 0.65)
+    phase += (2 * Math.PI * f) / SR
+    pulsePhase += (2 * Math.PI * (4 + 8 * u)) / SR
     const env = Math.min(1, t / 0.06) * Math.min(1, (1.28 - t) / 0.14)
-    const pulse = 0.72 + 0.28 * Math.sin(2 * Math.PI * (4 + 8 * u) * t)
-    const raw = Math.sin(2 * Math.PI * f * t) * 0.72 + Math.sin(2 * Math.PI * f * 1.498 * t) * 0.38
+    const pulse = 0.72 + 0.28 * Math.sin(pulsePhase)
+    const raw = Math.sin(phase) * 0.72 + Math.sin(phase * 1.498) * 0.38
     return Math.tanh(raw * 1.9) * pulse * env * 0.52
   })
   addFilteredNoiseSweep(buf, 0.02, 1.22, 1500, 75, 1.3, 0.5, -0.5, 0.48, 151, 0.08, 1.8)
@@ -545,12 +562,14 @@ async function sfxDragon() {
   const roarLen = Math.floor(2.35 * SR)
   const roarCore = new Float32Array(roarLen)
   let ph = 0
+  let growlPh = 0
   for (let i = 0; i < roarLen; i++) {
     const t = i / SR
     const u = i / (roarLen - 1)
     const f = 138 * (48 / 138) ** (u ** 0.72) + 8 * Math.sin(2 * Math.PI * 5.2 * t)
     ph += (2 * Math.PI * f) / SR
-    const growl = 0.65 + 0.35 * Math.sin(2 * Math.PI * (34 - 12 * u) * t)
+    growlPh += (2 * Math.PI * (34 - 12 * u)) / SR
+    const growl = 0.65 + 0.35 * Math.sin(growlPh)
     const osc = Math.tanh((2 * ((ph / (2 * Math.PI)) % 1) - 1) * 1.8)
     const breath = rand() * 0.42
     const env = Math.min(1, t / 0.09) * Math.exp(-Math.max(0, t - 0.55) * 1.45) * Math.min(1, (2.35 - t) / 0.15)
@@ -685,10 +704,12 @@ async function sfxDawn() {
 async function sfxLoss() {
   const buf = createStereo(2.20)
   // Dying tripod ember chime + solemn muted copper resonance + downward sub sigh
+  let phase = 0
   addStereo(buf, 0, 1.45, 0, (t, u) => {
     const f = 146.83 * (42 / 146.83) ** (u ** 0.7)
+    phase += (2 * Math.PI * f) / SR
     const env = Math.min(1, t / 0.02) * Math.exp(-t * 2.1)
-    return Math.tanh((Math.sin(2 * Math.PI * f * t) + 0.35 * Math.sin(2 * Math.PI * f * 1.5 * t)) * 1.4) * env * 0.36
+    return Math.tanh((Math.sin(phase) + 0.35 * Math.sin(phase * 1.5)) * 1.4) * env * 0.36
   })
   addModalPartials(buf, 0.04, 2.05, -0.1, hz(62), [
     [1.0, 0.85, 1.6],

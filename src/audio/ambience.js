@@ -22,6 +22,8 @@ export class AmbienceEngine {
     this.ctx = ctx
     this.mixer = mixer
     this.nextBeatAt = 0
+    this._lastSyncAt = null
+    this._pulsarPhase = 0
     this._sources = []
 
     const now = ctx.currentTime
@@ -107,6 +109,8 @@ export class AmbienceEngine {
 
   sync(state = {}) {
     const now = this.ctx.currentTime
+    const dt = this._lastSyncAt == null ? 0 : clamp(now - this._lastSyncAt, 0, 0.1)
+    this._lastSyncAt = now
     const flying = (state.phase === 'flight' || state.phase === 'preview') && !state.paused && !state.hidden
 
     // 1. Flight wind
@@ -138,11 +142,13 @@ export class AmbienceEngine {
     if (h?.type === 'pulsar' && (h.beat ?? 1) < 0.55) {
       const charge = clamp((h.beat || 0) / 0.55, 0, 1)
       const freq = 240 + charge * 680
-      const pulseMod = 0.65 + 0.35 * Math.sin(now * (25 + charge * 75))
+      this._pulsarPhase += dt * (25 + charge * 75)
+      const pulseMod = 0.65 + 0.35 * Math.sin(this._pulsarPhase)
       this.pulsarOsc.frequency.setTargetAtTime(freq, now, 0.03)
       this.pulsarFilter.frequency.setTargetAtTime(freq * 1.8, now, 0.03)
-      this.pulsarGain.gain.setTargetAtTime((0.03 + 0.09 * charge) * pulseMod, now, 0.03)
+      this.pulsarGain.gain.setTargetAtTime((0.03 + 0.09 * charge) * pulseMod, now, 0.012)
     } else {
+      this._pulsarPhase = 0
       this.pulsarGain.gain.setTargetAtTime(0, now, 0.03)
     }
 

@@ -5,6 +5,7 @@ import { AUDIO_MANIFEST, AssetBank, decodeBase64, readOfflineBundle } from '../s
 import { AudioMixer } from '../src/audio/mixer.js'
 import { MusicDirector, resolveTrack } from '../src/audio/music.js'
 import { SfxEngine, resolveSfxKey } from '../src/audio/sfx.js'
+import { AmbienceEngine } from '../src/audio/ambience.js'
 import { Soundscape } from '../src/audio.js'
 
 test('AUDIO_MANIFEST declares exact 9 BGM and 24 SFX entries with unique keys and files', () => {
@@ -302,4 +303,165 @@ test('Soundscape sync drives pause filter, low-HP heartbeat/darkening, black-hol
     globalThis.AudioContext = prevAudio
     globalThis.document = prevDoc
   }
+})
+
+test('MusicDirector re-syncs one-shot cutscene tracks after long pause/resume without restarting looping tracks', async () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  const fakeDoc = { getElementById: () => ({ textContent: JSON.stringify(bundle) }) }
+  const assets = new AssetBank(ctx, { document: fakeDoc })
+  await assets.preload()
+
+  const music = new MusicDirector(ctx, assets, mixer)
+
+  // Start intro at t = 3.0s
+  music.sync({ phase: 'intro', t: 3.0, paused: false })
+  assert.equal(music.currentKey, 'bgm-intro')
+  assert.equal(ctx.sources.length, 1)
+  assert.ok(Math.abs(ctx.sources[0].started.offset - 3.0) < 1e-6)
+
+  // Advance 1.0s to t = 4.0s and pause
+  ctx.advance(1.0)
+  music.sync({ phase: 'intro', t: 4.0, paused: true })
+  assert.equal(ctx.sources.length, 1)
+
+  // Stay paused for 8 seconds while visual timeline t remains at 4.0s, then resume
+  ctx.advance(8.0)
+  music.sync({ phase: 'intro', t: 4.0, paused: false })
+  assert.equal(music.currentKey, 'bgm-intro')
+  assert.equal(ctx.sources.length, 2)
+  assert.ok(Math.abs(ctx.sources[1].started.offset - 4.0) < 1e-6)
+
+  // Also verify one-shot bgm-arrival re-syncs after a pause
+  music.sync({ phase: 'win', arrival: 2.0, paused: false })
+  const arrivalCount = ctx.sources.length
+  ctx.advance(0.5)
+  music.sync({ phase: 'win', arrival: 2.5, paused: true })
+  ctx.advance(5.0)
+  music.sync({ phase: 'win', arrival: 2.5, paused: false })
+  assert.equal(ctx.sources.length, arrivalCount + 1)
+  assert.ok(Math.abs(ctx.sources.at(-1).started.offset - 2.5) < 1e-6)
+
+  // Pausing and resuming a looping track (bgm-road) for 8 seconds must NOT restart it
+  music.sync({ phase: 'flight', stage: 0, paused: false })
+  assert.equal(music.currentKey, 'bgm-road')
+  const roadCount = ctx.sources.length
+  ctx.advance(1.0)
+  music.sync({ phase: 'flight', stage: 0, paused: true })
+  ctx.advance(8.0)
+  music.sync({ phase: 'flight', stage: 0, paused: false })
+  assert.equal(ctx.sources.length, roadCount)
+
+  music.dispose()
+})
+
+test('AmbienceEngine pulsar charge LFO is phase-integrated and time-invariant at large ctx.currentTime', () => {
+  const sampleTrajectory = startTime => {
+    const ctx = new MockAudioContext()
+    ctx.currentTime = startTime
+    const mixer = new AudioMixer(ctx)
+    const amb = new AmbienceEngine(ctx, mixer)
+    const values = []
+    const dt = 1 / 60
+    for (let i = 0; i < 60; i++) {
+      const beat = 0.05 + (i / 59) * 0.45
+      amb.sync({
+        phase: 'flight',
+        speed: 28,
+        hp: 100,
+        dash: 0,
+        shield: 0,
+        dragon: 0,
+        hazard: { type: 'pulsar', beat },
+        paused: false,
+        hidden: false,
+      })
+      values.push(amb.pulsarGain.gain.value)
+      ctx.advance(dt)
+    }
+    const lastTarget = amb.pulsarGain.gain.events.at(-1)
+    assert.equal(lastTarget.tc, 0.012)
+
+    // Exiting pulsar window resets phase and silences gain
+    amb.sync({
+      phase: 'flight',
+      speed: 28,
+      hp: 100,
+      dash: 0,
+      shield: 0,
+      dragon: 0,
+      hazard: { type: 'pulsar', beat: 0.65 },
+      paused: false,
+      hidden: false,
+    })
+    assert.equal(amb.pulsarGain.gain.value, 0)
+    assert.equal(amb._pulsarPhase, 0)
+    amb.dispose()
+    mixer.dispose()
+    return values
+  }
+
+  const early = sampleTrajectory(1.0)
+  const late = sampleTrajectory(120.0)
+  for (let i = 0; i < early.length; i++) {
+    assert.ok(Math.abs(early[i] - late[i]) < 1e-12, `time-variance at frame ${i}: ${early[i]} vs ${late[i]}`)
+  }
+
+  const min = Math.min(...late)
+  const max = Math.max(...late)
+  assert.ok(max - min > 0.03, `expected clear pulsing modulation range, got ${min}..${max}`)
+})
+
+test('AudioMixer.duck and MusicDirector fade-outs invoke cancelAndHoldAtTime cleanly during active ramps', async () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+
+  // Initial duck and mid-ramp deeper duck both call cancelAndHoldAtTime
+  mixer.duck(-6, 0.05, 0.5)
+  const firstHoldIdx = mixer.duckGain.gain.events.findIndex(e => e.op === 'hold')
+  assert.ok(firstHoldIdx >= 0)
+  assert.equal(mixer.duckGain.gain.events[firstHoldIdx + 1].op, 'linear')
+
+  ctx.advance(0.01)
+  mixer.duck(-10, 0.05, 0.5)
+  const holds = mixer.duckGain.gain.events.filter(e => e.op === 'hold')
+  assert.equal(holds.length, 2)
+  assert.ok(Math.abs(holds[1].t - ctx.currentTime) < 1e-9)
+
+  // Fallback path when cancelAndHoldAtTime is unavailable
+  const fallbackMixer = new AudioMixer(ctx)
+  fallbackMixer.duckGain.gain.cancelAndHoldAtTime = undefined
+  fallbackMixer.duck(-6, 0.05, 0.5)
+  assert.ok(fallbackMixer.duckGain.gain.events.some(e => e.op === 'cancel'))
+  assert.ok(fallbackMixer.duckGain.gain.events.some(e => e.op === 'set'))
+
+  // MusicDirector active & fallback fade-outs invoke cancelAndHoldAtTime
+  const emptyAssets = new AssetBank(ctx, { document: null, fetch: null })
+  const fbMusic = new MusicDirector(ctx, emptyAssets, mixer)
+  fbMusic.sync({ phase: 'menu', paused: false })
+  const fbGainParam = fbMusic.fallback.gain.gain
+  ctx.advance(0.1)
+  fbMusic.sync({ phase: 'flight', stage: 0, paused: false })
+  assert.ok(fbGainParam.events.some(e => e.op === 'hold' && Math.abs(e.t - ctx.currentTime) < 1e-9))
+  assert.equal(fbGainParam.events.at(-1).op, 'linear')
+  assert.equal(fbGainParam.events.at(-1).v, 0)
+  fbMusic.dispose()
+
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  const fakeDoc = { getElementById: () => ({ textContent: JSON.stringify(bundle) }) }
+  const assets = new AssetBank(ctx, { document: fakeDoc })
+  await assets.preload()
+  const music = new MusicDirector(ctx, assets, mixer)
+  music.sync({ phase: 'flight', stage: 0, paused: false })
+  const prevGainParam = music.active.gain.gain
+  ctx.advance(0.1)
+  music.sync({ phase: 'flight', stage: 1, paused: false })
+  assert.ok(prevGainParam.events.some(e => e.op === 'hold' && Math.abs(e.t - ctx.currentTime) < 1e-9))
+  assert.equal(prevGainParam.events.at(-1).op, 'linear')
+  assert.equal(prevGainParam.events.at(-1).v, 0)
+
+  music.dispose()
+  fallbackMixer.dispose()
+  mixer.dispose()
 })

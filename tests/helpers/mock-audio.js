@@ -26,6 +26,9 @@ export class MockParam {
   cancelScheduledValues(t) {
     this.events.push({ op: 'cancel', t })
   }
+  cancelAndHoldAtTime(t) {
+    this.events.push({ op: 'hold', t })
+  }
 }
 
 class MockNode {

@@ -108,8 +108,12 @@ export class AudioMixer {
     this._duckFloor = target
     this._duckUntil = now + holdSec + releaseSec * 0.6
     const g = this.duckGain.gain
-    g.cancelScheduledValues(now)
-    g.setValueAtTime(Math.min(1, g.value || 1), now)
+    if (g.cancelAndHoldAtTime) {
+      g.cancelAndHoldAtTime(now)
+    } else {
+      g.cancelScheduledValues(now)
+      g.setValueAtTime(Math.min(1, g.value ?? 1), now)
+    }
     g.linearRampToValueAtTime(target, now + 0.015)
     g.setValueAtTime(target, now + 0.015 + holdSec)
     g.linearRampToValueAtTime(1, now + 0.015 + holdSec + releaseSec)

@@ -46,6 +46,7 @@ export class MusicDirector {
     this._lastArrival = 0
     this._lastIntroT = 0
     this._usingFallback = false
+    this._wasPaused = false
   }
 
   sync(state) {
@@ -54,6 +55,9 @@ export class MusicDirector {
     const prevIntroT = this._lastIntroT
     this._lastArrival = state.arrival ?? 0
     this._lastIntroT = state.t ?? 0
+    const wasPaused = this._wasPaused
+    const paused = Boolean(state.paused)
+    this._wasPaused = paused
     this.lastState = state
 
     const target = resolveTrack(state)
@@ -63,6 +67,11 @@ export class MusicDirector {
     if (target.key !== this.currentKey || arrivalRewound || introRewound) {
       const fade = arrivalRewound || introRewound ? 0.25 : fadeTime(this.currentKey, target.key)
       this._switchTo(target, fade)
+    } else if (wasPaused && !paused && this.active && !this.active.loop) {
+      const played = (this.ctx.currentTime - this.active.startedAt) + this.active.startedOffset
+      if (Math.abs(played - (target.offset ?? 0)) > 0.35) {
+        this._switchTo(target, 0.15)
+      }
     }
   }
 
@@ -73,14 +82,22 @@ export class MusicDirector {
     this._switchTo(target, 0.5)
   }
 
+  _fadeOutGain(g, now, fade) {
+    if (g.cancelAndHoldAtTime) {
+      g.cancelAndHoldAtTime(now)
+    } else {
+      g.cancelScheduledValues(now)
+      g.setValueAtTime(Math.max(0.0001, g.value), now)
+    }
+    g.linearRampToValueAtTime(0, now + fade)
+  }
+
   _stopActive(fade) {
     const prev = this.active
     this.active = null
     if (!prev) return
     const now = this.ctx.currentTime
-    prev.gain.gain.cancelScheduledValues(now)
-    prev.gain.gain.setValueAtTime(Math.max(0.0001, prev.gain.gain.value), now)
-    prev.gain.gain.linearRampToValueAtTime(0, now + fade)
+    this._fadeOutGain(prev.gain.gain, now, fade)
     try { prev.src.stop(now + fade + 0.05) } catch {}
   }
 
@@ -90,9 +107,7 @@ export class MusicDirector {
     this._usingFallback = false
     if (!fb) return
     const now = this.ctx.currentTime
-    fb.gain.gain.cancelScheduledValues(now)
-    fb.gain.gain.setValueAtTime(Math.max(0.0001, fb.gain.gain.value), now)
-    fb.gain.gain.linearRampToValueAtTime(0, now + fade)
+    this._fadeOutGain(fb.gain.gain, now, fade)
     for (const osc of fb.oscs) {
       try { osc.stop(now + fade + 0.05) } catch {}
     }
@@ -135,15 +150,16 @@ export class MusicDirector {
 
     const now = this.ctx.currentTime
     const offset = target.offset ? Math.min(target.offset, Math.max(0, buffer.duration - 0.1)) : 0
+    const loop = Boolean(target.loop)
     const src = this.ctx.createBufferSource()
     src.buffer = buffer
-    src.loop = Boolean(target.loop)
+    src.loop = loop
     const gain = this.ctx.createGain()
     gain.gain.setValueAtTime(0.0001, now)
     gain.gain.linearRampToValueAtTime(1, now + Math.max(0.04, fade))
     src.connect(gain).connect(this.mixer.musicInput)
     src.start(now, offset)
-    this.active = { src, gain, key: target.key }
+    this.active = { src, gain, key: target.key, loop, startedAt: now, startedOffset: offset }
     this._usingFallback = false
   }
 

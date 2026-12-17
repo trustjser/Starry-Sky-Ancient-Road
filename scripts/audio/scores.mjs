@@ -166,7 +166,6 @@ function addSubPulsePattern(dst, startBeat, bars, beatSec, stepBeats, rootsMidi,
 function addSubKick(dst, startSec, gain = 0.44, fStart = 128, fEnd = 40, dur = 0.22) {
   addStereo(dst, startSec, dur, 0, t => {
     const env = Math.exp(-t * 14) * Math.min(1, t / 0.0025)
-    const f = fEnd + (fStart - fEnd) * Math.exp(-t * 36)
     const ph = 2 * Math.PI * (fEnd * t + ((fStart - fEnd) / 36) * (1 - Math.exp(-t * 36)))
     const click = Math.exp(-t * 220) * 0.35 * Math.sin(2 * Math.PI * 1900 * t)
     return (Math.tanh(Math.sin(ph) * 1.45) * env + click) * gain
@@ -176,7 +175,6 @@ function addSubKick(dst, startSec, gain = 0.44, fStart = 128, fEnd = 40, dur = 0
 function addSubBoom(dst, startSec, gain = 0.56, dur = 1.65, fStart = 96, fEnd = 34) {
   const rand = makePrng(Math.round(startSec * 1000) + 91)
   addStereo(dst, startSec, dur, 0, t => {
-    const sweep = fEnd + (fStart - fEnd) * Math.exp(-t * 12)
     const ph = 2 * Math.PI * (fEnd * t + ((fStart - fEnd) / 12) * (1 - Math.exp(-t * 12)))
     const sub = Math.sin(ph) * Math.exp(-t * 2.2)
     const grit = rand() * Math.exp(-t * 11) * 0.22
@@ -212,9 +210,11 @@ function addBronzeGong(dst, startSec, rootHz = 73.42, gain = 0.28, dur = 3.2) {
 function addRiser(dst, startSec, durSec, f0 = 110, f1 = 1320, gain = 0.26) {
   const rand = makePrng(5150)
   const tmp = createStereo(durSec)
+  let ph = 0
   addStereo(tmp, 0, durSec, 0, (t, u) => {
     const sweep = f0 * (f1 / f0) ** (u * u)
-    const tone = Math.sin(2 * Math.PI * sweep * t * 0.5) * 0.45 + Math.sin(2 * Math.PI * sweep * t) * 0.3
+    ph += (2 * Math.PI * sweep) / SR
+    const tone = Math.sin(ph * 0.5) * 0.45 + Math.sin(ph) * 0.3
     const air = rand() * 0.55
     const env = (u ** 1.8) * Math.min(1, (1 - u) * 35)
     return (tone * 0.4 + air * 0.6) * env * gain
@@ -231,11 +231,13 @@ function addRiser(dst, startSec, durSec, f0 = 110, f1 = 1320, gain = 0.26) {
 
 function addBronzeDrone(dst, startSec, durSec, baseHz = 73.42, gain = 0.14) {
   const fade = Math.min(0.45, durSec * 0.2)
+  let ph = 0
   addStereo(dst, startSec, durSec, 0, t => {
     const env = Math.min(1, t / fade) * Math.min(1, Math.max(0, (durSec - t) / fade))
     const mod = 1 + 0.002 * Math.sin(2 * Math.PI * 1.4 * t)
+    ph += (2 * Math.PI * baseHz * mod) / SR
     const s =
-      Math.sin(2 * Math.PI * baseHz * mod * t) * 0.55 +
+      Math.sin(ph) * 0.55 +
       Math.sin(2 * Math.PI * baseHz * 1.997 * t) * 0.28 +
       Math.sin(2 * Math.PI * baseHz * 2.76 * t) * 0.14 +
       Math.sin(2 * Math.PI * baseHz * 4.02 * t) * 0.06
@@ -1112,14 +1114,14 @@ async function composeLoss() {
     }
   }
 
-  // Solemn Shakuhachi lament
+  // Solemn Shakuhachi lament (fits strictly inside 24 beats = 20.00s)
   sb.melody('shakuhachi', 1, [
     [69, 2.0, 0.92, -0.22], [67, 1.0, 0.86],
     [65, 2.5, 0.88, -0.18], [64, 1.5, 0.82],
     [62, 3.5, 0.86], [null, 1.5],
     [72, 1.5, 0.90, -0.20], [69, 1.5, 0.86], [67, 1.0, 0.84],
-    [65, 2.0, 0.86], [64, 2.0, 0.80, -0.25],
-    [62, 3.5, 0.84],
+    [65, 2.0, 0.86], [64, 1.5, 0.80, -0.25],
+    [62, 3.0, 0.84],
   ], 86)
 
   const tracks = makeTracks({ taiko: false, timpani: false, perc: false, bass: false, shamisen: false, horn: false, brass: false, tremolo: false, harp: false })

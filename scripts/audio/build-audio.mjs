@@ -43,9 +43,13 @@ for (const entry of AUDIO_MANIFEST) {
 
   const wavPath = `/tmp/star-road-final-${entry.key}.wav`
   const m4aPath = resolve(outDir, entry.file)
-  await writeWav(wavPath, mastered.L, mastered.R)
-  const size = await encodeM4a(wavPath, m4aPath, result.bitrate ?? (entry.kind === 'bgm' ? 96000 : 80000))
-  await unlink(wavPath).catch(() => {})
+  let size
+  try {
+    await writeWav(wavPath, mastered.L, mastered.R)
+    size = await encodeM4a(wavPath, m4aPath, result.bitrate ?? (entry.kind === 'bgm' ? 96000 : 80000))
+  } finally {
+    await unlink(wavPath).catch(() => {})
+  }
   totalBytes += size
   const seamInfo = result.loop ? `  seam ${stats.seamDelta.toFixed(4)}` : ''
   console.log(
