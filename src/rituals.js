@@ -201,7 +201,7 @@ export class Rituals {
       const launch=smooth(t,8.45,INTRO)
       const turn=smooth(t,.1,8.5)
       const height=1.222+(.075+.039*sin(t*2.4))*smooth(t,3.4,6.6)+2.65*rise+launch*13
-      this.places.intro.update(t,progress,height)
+      this.places.intro.update(t,progress,height,camera.aspect)
       root.position.set(0,height,-launch*8)
       vessel.position.set(0,0,0)
       vessel.rotation.set(0,0,0)
@@ -212,7 +212,7 @@ export class Rituals {
       glint.position.copy(root.position)
       glint.position.y-=.98
       glint.material.opacity=.21+rise*.82
-      const arc=-3.56+5.07*turn-1.5*ease(t,6,9.3)
+      const arc=-1.12+1.75*turn-.62*ease(t,6,9.3)
       camera.position.set(arc,6.78-5.27*push+3.48*rise+launch*9,11.84-5.63*push+rise*4.6+narrow*3.8)
       const offset=(.69+.46*push)*(1-rise)*(1-narrow)
       camera.lookAt(-offset,1.05+push*.63+3.38*rise+launch*12,-.86+push*.86-launch*12)

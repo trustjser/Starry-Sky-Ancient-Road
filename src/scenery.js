@@ -1,4 +1,5 @@
 import { sigilRing, constellations } from './sigils.js'
+import { basaltMap } from './dais.js'
 import * as T from 'three'
 import { createSkyRiver } from './river.js'
 import { ROUTE, clamp } from './voyage.js'
@@ -37,41 +38,6 @@ export function glow(parent, color, size, opacity=1, ...pos) {
   })), ...pos)
   obj.scale.setScalar(size)
   return obj
-}
-
-function rockMap() {
-  return texture(512,(ctx, w) => {
-    ctx.fillStyle = '#41474b'
-    ctx.fillRect(0,0,w,w)
-    const layer = document.createElement('canvas')
-    const brush = layer.getContext('2d')
-    for (let k=4;k<=512;k*=2) {
-      layer.width = layer.height = k
-      const im = brush.createImageData(k,k)
-      for (let i=0; i<im.data.length; i+=4) {
-        const v = 145 * Math.random()
-        im.data.set([v,v+3,v+8,255],i)
-      }
-      brush.putImageData(im,0,0)
-      ctx.globalAlpha = k===512 ? 0.37 : 0.27
-      ctx.drawImage(layer,0,0,w,w)
-    }
-    ctx.globalAlpha = 0.45
-    for(let i=0;i<85;i++) {
-      let x=w*Math.random(), y=w*Math.random()
-      ctx.beginPath()
-      ctx.moveTo(x,y)
-      const angle = Math.random()*tau
-      for(let j=0;j<9;j++) {
-        x += 9*Math.cos(angle)+Math.random()*22-11
-        y += 9*Math.sin(angle)+Math.random()*22-11
-        ctx.lineTo(x,y)
-      }
-      ctx.lineWidth = Math.random()*1.4
-      ctx.strokeStyle = '#161720'
-      ctx.stroke()
-    }
-  })
 }
 
 // Engrave the same celestial calendar on the altar, the portals and the shield.
@@ -125,23 +91,38 @@ function stamp(batch,i,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0) {
   batch.instanceMatrix.needsUpdate = true
 }
 
+// Large slabs cleave along tilted planes. Keep shared edges together by
+// evaluating the fault and pits in object space, including across UV seams.
+function fragment(kind) {
+  const geo=new T.IcosahedronGeometry(1,kind<2?4:1)
+  const {position,uv}=geo.attributes
+  const colors=new T.BufferAttribute(new Float32Array(position.count*3),3)
+  geo.setAttribute('color',colors)
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+    const plane=y-.38*x+.13*z
+    const fault=Math.sin(plane*13+kind*7)
+    const cleave=Math.min(.79+.17*x,Math.max(-.68-.26*z,plane))
+    const noise=.155*Math.sin(x*6+z*5+kind)+.083*Math.sin(z*11-y*8+kind)+.064*fault
+    const r=1+noise
+    position.setXYZ(i,x*r,(cleave+.38*x-.13*z)*r,z*r)
+    uv.setXY(i,x+.46*z,y-.71*z)
+    const v=.65+noise+Math.max(0,fault)**4*.45
+    colors.setXYZ(i,v*.83,v*.92,v)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
 function debris(scene,stone) {
   const asteroids = []
-  for(let j=0;j<2;j++) {
-    const geo = new T.DodecahedronGeometry(1,1)
-    const p = geo.attributes.position
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
-      const n=1+0.42*Math.sin(x*5+y*9+z*7+j*3)
-      p.setXYZ(i,x*n,y*n,z*n)
-    }
-    geo.computeVertexNormals()
-    const count = 100
-    const batch = instances(scene,geo,stone,count)
-    const rocks = Array.from({length:count},(_,i)=>{
-      const size = i<3 ? 1.5+Math.random()*2 : Math.random()**3*0.51+0.03
+  for(let j=0;j<4;j++) {
+    const count=j<2?7:114
+    const batch=instances(scene,fragment(j),stone,count)
+    const rocks = Array.from({length:count},()=>{
+      const size=j<2?.8+Math.random()**1.4*2.7:Math.random()**3*.48+.03
       const a = Math.random()*tau
-      const r = 12+size*2+Math.random()*42
+      const r = 13+size*2.8+Math.random()*36
       return { x:r*Math.cos(a), y:r*Math.sin(a)*0.62, z:Math.random()*210, a, size }
     })
     asteroids.push({batch, rocks})
@@ -154,14 +135,68 @@ function debris(scene,stone) {
       rocks.forEach(({x,y,z,a,size},i)=>{
         const depth = (z+d)%210-190
         const s = size*T.MathUtils.smoothstep(depth,-126,-65)
-        stamp(batch,i,x,y,depth,s,s*(1+0.54*Math.sin(a*20)),s*0.84,a+t*0.07,depth*0.007,a)
+        stamp(batch,i,x,y,depth,s,s*(1+.55*Math.sin(a*20)),s*(.82+.3*Math.cos(a*7)),a+t*.07,depth*.007,a)
       })
+    }
+  }
+}
+
+// Each key comprises a bevelled stone, a bronze lip and a floating finial.
+// They close up around the rotating glyphs as the viewer nears the gate.
+function gateKeys(gate) {
+  const count=24
+  const shapes=[]
+  function arc(points) {
+    const path=points.map(([u,r])=>{
+      const a=u*tau/count
+      return new T.Vector2(r*Math.sin(a),r*Math.cos(a))
+    })
+    shapes.push(new T.Shape(path))
+  }
+  arc([[-.45,22.96],[0,22.96],[.45,22.96],[.45,23.19],[0,23.19],[-.45,23.19]])
+  arc([[-.458,23.48],[0,23.48],[.458,23.48],[.458,24.65],[.34,25.26],
+    [.16,25.26],[0,24.64],[-.16,25.26],[-.34,25.26],[-.458,24.65]])
+  arc([[-.12,25.66],[0,25.08],[.12,25.66],[0,27.55]])
+  const geo=new T.ExtrudeGeometry(shapes,{depth:1.4,bevelSize:.078,bevelThickness:.14,bevelSegments:2})
+  const {position,normal,uv}=geo.attributes
+  const color=new T.BufferAttribute(new Float32Array(position.count*3),3)
+  const tint=new T.Color()
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+    const r=Math.hypot(x,y)
+    const edge=Math.abs(normal.getZ(i))
+    const gilded=r<23.35 || (edge>.05&&edge<.99) || (r>25.45&&Math.abs(x)<.9)
+    tint.setHex(gilded?0xf7b969:0x434459)
+    color.setXYZ(i,tint.r,tint.g,tint.b)
+    uv.setXY(i,.22*x+.23*z,.22*y+.16*z)
+  }
+  geo.setAttribute('color',color)
+  const map=basaltMap()
+  const frame=instances(gate,geo,new T.MeshStandardMaterial({
+    map,bumpMap:map,bumpScale:.48,metalness:.32,roughness:.52,vertexColors:true,
+    transparent:true,depthWrite:false
+  }),count)
+  frame.name='星门玉键'
+  frame.renderOrder=-1
+  return (t,ahead)=>{
+    frame.visible=ahead<155
+    if(!frame.visible)return
+    const lock=1-T.MathUtils.smoothstep(ahead,38,155)
+    frame.material.opacity=lock
+    frame.rotation.z=-t*.076
+    for(let i=0;i<count;i++){
+      const a=i*tau/count
+      const phase=t*1.15+i*4.3
+      const gap=(1-lock)*(4+3*Math.sin(phase))+(i%3===0?.58:0)
+      stamp(frame,i,-Math.sin(a)*gap,Math.cos(a)*gap,-2+1.32*Math.cos(phase),
+        1,1,i%3===0?1.6:1,0,0,a)
     }
   }
 }
 
 function heavens(scene, runes) {
   const gate = put(scene, new T.Group())
+  const keys=gateKeys(gate)
   const one = mesh(gate,new T.PlaneGeometry(36,36),lightMat(runes,0xffc970,0.9))
   const two = mesh(gate,new T.PlaneGeometry(48,48),lightMat(runes,0xffad57,0.58))
   const focus = glow(scene,0xffc066,77,0.9,0,2,-149)
@@ -197,6 +232,7 @@ function heavens(scene, runes) {
     const z = -Math.min(196,ahead)
     gate.position.set(0,2,z)
     gate.visible=ahead<750
+    keys(t,ahead)
     const strength=1-T.MathUtils.smoothstep(ahead,100,750)
     gate.scale.setScalar(0.4+0.6*strength)
     one.material.opacity=0.93*strength
@@ -211,8 +247,8 @@ function heavens(scene, runes) {
 }
 
 export function scenery(scene,runes,fog) {
-  const map=rockMap()
-  const stone = new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:0.36,roughness:0.93,color:0x7893ac,flatShading:true})
+  const map=basaltMap()
+  const stone = new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.94,roughness:.86,color:0x465567,flatShading:true,vertexColors:true})
   const updateSky=createSkyRiver(scene)
   const updateDebris=debris(scene,stone), updateHeavens=heavens(scene,runes)
   return sim=>{

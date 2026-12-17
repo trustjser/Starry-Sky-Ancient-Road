@@ -44,7 +44,11 @@ class Batch {
 
 // Periodic ridged noise: the same chips and inclusions affect albedo,
 // specular highlights and fine relief. UVs stay continuous across the bevels.
-function mineral(random){
+let mineral
+export function basaltMap(){
+  if(mineral)return mineral
+  let seed=1743
+  const random=()=>(seed=seed*16807%2147483647)/2147483647
   const n=384
   const mass=new Float32Array(n*n)
   for(let s=96;s>=1;s=Math.floor(s/2)){
@@ -65,7 +69,7 @@ function mineral(random){
   for(let i=0;i<mass.length;i++){
     const f=mass[i],rift=Math.exp(-abs(f+.19)*74)
     const pit=random()<.034?.42:1
-    const value=(168+67*f+81*random()-rift*119)*pit
+    const value=(116+85*f+96*random()-rift*119)*pit
     const stain=smoothstep(f,.24,.68)
     pixels.set([value*(1-.12*stain),value,value*(.96+.07*stain),255],4*i)
   }
@@ -75,7 +79,8 @@ function mineral(random){
   map.minFilter=T.LinearMipmapLinearFilter
   map.anisotropy=4
   map.generateMipmaps=map.needsUpdate=true
-  return map
+  mineral=map
+  return mineral
 }
 
 // Angular and radial edges retain matching fracture outlines on adjacent
@@ -84,7 +89,7 @@ function course(rock,random,r0,r1,h,depth,count,tint,offset,wear=0){
   const width=r1-r0,mid=(r0+r1)*.5
   const arc=tau/count
   const length=arc*mid
-  const gap=.008+wear*.022
+  const gap=.009+wear*.027
   const bevel=Math.min(.062,.012+wear*.047,width*.15)
   function axis(span){
     const b=bevel/span
@@ -96,7 +101,7 @@ function course(rock,random,r0,r1,h,depth,count,tint,offset,wear=0){
   const aSteps=axis(length),rSteps=axis(width)
   const seams=Array.from({length:count},()=>rSteps.map(v=>wear*(random()-.5)*.094*sin(PI*v)))
   for(let k=0;k<count;k++){
-    const level=h+wear*(random()-.5)*.088
+    const level=h+wear*(random()-.5)*.126
     const shade=.71+random()*.57
     const tilt=wear*(random()-.5)*.097
     const chips=Array.from({length:4},()=>random()**2*bevel*(1+wear*2))
@@ -112,7 +117,7 @@ function course(rock,random,r0,r1,h,depth,count,tint,offset,wear=0){
       const corner=gap+cut
       const a=offset+arc*(k+u)+((1-u*2)*corner+slit+fault)/mid
       const r=r0+width*v+(1-v*2)*(corner+fault)
-      const uneven=(1-edge)*bevel+wear*(random()-.5)*.025
+      const uneven=(1-edge)*bevel+(.006+wear*.037)*(random()-.5)
       const y=level+(v-.5)*tilt-uneven-cut-(d===0?depth:0)
       const polish=.83+random()*.24
       const gain=shade*polish*(d===0?.19:edge<1?1.31:1)
@@ -172,12 +177,12 @@ function scrollwork(metal,random){
 }
 
 function rubble(rock,random){
-  for(let k=0;k<315;k++){
+  for(let k=0;k<440;k++){
     const a=random()*tau
-    const outer=k<237
+    const outer=k<265
     const r=outer?5.69+.58*random():4.16+.105*random()
-    const y=outer?-.23:-.052
-    const s=outer?.031+random()**3*.32:.012+.091*random()**2
+    const y=outer?-.19:-.024
+    const s=outer?.031+random()**3*.39:.018+.117*random()**2
     const base=y+s*.41
     const tilt=random()-.5
     const n=5+Math.floor(random()*3)
@@ -224,7 +229,7 @@ function underfire(parent,random){
     heat.grid(176,1,(u,v)=>[...polar(u*tau,lerp(r0,r1,v),height),0xffbb46,gain,0,0])
   }
   bed(.21,4.14,-.019,.43)
-  bed(4.14,5.15,-.024,1)
+  bed(4.14,5.15,-.024,.73)
   bed(5.15,5.62,-.104,.83)
   bed(5.62,6.211,-.3,.9)
   function split(a,r,h,len,drift,width,amp,branch=false){
@@ -260,7 +265,7 @@ function underfire(parent,random){
     split(i*tau/31+.44,5.55,-.134,.67,.034,.093,1.81)
   }
   // A few arcs reflecting the heat onto the underside of the broken rim.
-  for(const [r,y,w,b] of [[.84,.012,.053,.64],[1.65,.011,.056,.32],[4.131,.016,.16,1.12],[5.61,-.056,.133,.79]]){
+  for(const [r,y,w,b] of [[.84,.012,.053,.64],[1.65,.011,.056,.32],[4.131,.016,.16,.8],[5.61,-.056,.133,.79]]){
     heat.grid(256,1,(u,v)=>{
       const a=u*tau,s=2*v-1
       const irregular=sin(19*a+.4*sin(40*a))+sin(37*a+.32)
@@ -308,14 +313,13 @@ function underfire(parent,random){
   }
 }
 
-export function createDais(parent){
-  let seed=1743
+export function createDais(parent,map=basaltMap()){
+  let seed=7611
   const random=()=>(seed=seed*16807%2147483647)/2147483647
   const rock=new Batch(),metal=new Batch()
-  const map=mineral(random)
   daisStone(rock,metal,random)
   const params={map,bumpMap:map,vertexColors:true,side:T.DoubleSide}
-  rock.bake(parent,'玄武岩祭台',new T.MeshStandardMaterial({...params,bumpScale:.049,metalness:.17,roughness:.68}))
-  metal.bake(parent,'卷云铸纹',new T.MeshStandardMaterial({...params,bumpScale:.011,metalness:.49,roughness:.44}))
+  rock.bake(parent,'玄武岩祭台',new T.MeshStandardMaterial({...params,bumpScale:.73,metalness:.09,roughness:.84}))
+  metal.bake(parent,'卷云铸纹',new T.MeshStandardMaterial({...params,bumpScale:.24,metalness:.48,roughness:.53}))
   return underfire(parent,random)
 }

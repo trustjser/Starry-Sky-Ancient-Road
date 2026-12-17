@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mesh, glow, lightMat, texture } from './scenery.js'
-import { createDais } from './dais.js'
+import { basaltMap, createDais } from './dais.js'
 import { sigil, sigilRing, constellations } from './sigils.js'
 import { createIncense } from './incense.js'
 
@@ -122,7 +122,7 @@ function diagram(root) {
   return (t,p)=>{
     const pulse=.82+.18*cos(t*3.5)
     const surge=smooth(p,.19,.71)
-    plate.material.opacity=(.35+1.26*surge)*pulse
+    plate.material.opacity=(.56+1.17*surge)*pulse
     lantern.intensity=.44+surge*1.55
     wash.material.opacity=.28+pulse*surge*.54
     rings.forEach((r,i)=>{
@@ -134,23 +134,24 @@ function diagram(root) {
   }
 }
 
-// Fractured sandstone steles, set at different elevations across the pass.
+// Fractured basalt steles, set at different elevations across the pass.
 // Each slab has a solid bevelled core, flaking outer ribs and a recessed seal.
-function stones(root) {
-  const map=root.getObjectByName('玄武岩祭台').material.map
-  const rock=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.086,roughness:.68,metalness:.19,vertexColors:true})
-  const positions=[],normals=[],uv=[],colors=[]
+function stones(root,map) {
+  const rock=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:1.12,roughness:.74,metalness:.12,vertexColors:true})
   const seals=[]
   const actor=new T.Object3D(),v=new T.Vector3(),normal=new T.Vector3()
   const nm=new T.Matrix3()
   const table=[
-    [-14.5,5.9,-7.3,1.81,-.15,0xffebbe],
-    [14.3,7.15,-11.4,1.72,-.21,0xff9853],
-    [-9.9,3.48,-13.3,1.45,.16,0x60e6c5],
-    [10.2,4,-18.2,1.74,-.13,0x8fcfff],
-    [-20.5,7.4,-20.8,2.24,.21,0xffbd60],
+    [-10.7,5.9,-11.3,1.81,-.15,0xffebbe],
+    [11.6,7.15,-13.4,1.87,-.21,0xff9853],
+    [-8.3,3.48,-16.3,1.45,.16,0x60e6c5],
+    [9.1,3.7,-18.2,1.82,-.13,0x8fcfff],
+    [18.7,6.7,-16.8,2.24,-.16,0xffbd60],
   ]
   table.forEach(([x,top,z,width,lean,hex],id)=>{
+    const positions=[],normals=[],uv=[],colors=[]
+    const group=new T.Group()
+    root.add(group)
     const a=-Math.atan2(x,6-z)
     const yaw=a+sin(id*17)*.22
     const pivot=new T.Object3D()
@@ -175,65 +176,77 @@ function stones(root) {
       const g=new T.ExtrudeGeometry(shape,{depth:1,bevelEnabled:true,bevelSize:.045,bevelThickness:.066,bevelSegments:1})
       g.translate(0,0,-.5)
       actor.position.set(cx,cy,cz)
-      actor.rotation.set(i?(jitter(11)-.5)*.18:0,i?jitter(12)*.76:0,i?(jitter(4)-.5)*.25:0)
+      actor.rotation.set(i?(jitter(11)-.5)*.32:0,i?jitter(12)*1.17:0,i?(jitter(4)-.5)*.33:0)
       actor.scale.set(sx,sy,sz)
       actor.updateMatrix()
       transform.multiplyMatrices(pivot.matrixWorld,actor.matrix)
       nm.getNormalMatrix(transform)
       const {position,normal:n}=g.attributes
-      const tint=new T.Color(i?0x455667:0x36485c).multiplyScalar(.65+.65*jitter(2))
+      const tint=new T.Color(i?0x697482:0x414b58).multiplyScalar(.73+.77*jitter(2))
       for(let k=0;k<position.count;k++){
         v.fromBufferAttribute(position,k).applyMatrix4(transform)
         normal.fromBufferAttribute(n,k).applyMatrix3(nm).normalize()
         positions.push(...v.toArray())
         normals.push(...normal.toArray())
         uv.push(v.x*.39+v.z*.23,v.y*.34-v.x*.08)
-        const shade=.53+smooth(v.y,-4,top)*.68
+        const shade=(.53+smooth(v.y,-4,top)*.68)*(n.getZ(k)>.98?.94:1.58)
         colors.push(tint.r*shade,tint.g*shade,tint.b*shade)
       }
       g.dispose()
     }
     crag(0,width,top+8,.96,0,0,0)
-    for(let k=1;k<=31;k++){
-      const r=rand(k+seed)*.42
-      crag(k,.16+r*width,.56+rand(k+51)*3.9,.25+r*1.22,
-        (k%2?1:-1)*width*(.44+.12*rand(k+18)),-rand(k+37+seed)*(top+2.7)-.13,.14+rand(k)*.25)
+    for(let k=1;k<=58;k++){
+      const r=.09+.31*rand(k+seed)
+      const crest=k<=6
+      const y=crest?.76*rand(k*19+seed)-.21:-rand(k+37+seed)*(top+1.9)-.27
+      crag(k,r*width,.36+rand(k+51)**2*2.65,.27+r*1.14,
+        (k%2?1:-1)*width*((crest?.34:.44)+.19*rand(k+18)),y,.25+rand(k)*.27)
     }
     const script=texture(256,c=>{
       c.fillStyle=c.strokeStyle='#fff5d2'
       for(let i=0;i<5;i++){
         c.save()
-        c.translate(126,130+i*202)
+        c.translate(126,124+i*194)
         c.rotate(.08*sin(i*34+id*5))
-        sigil(c,i+id*5,0,0,164,207,4.6)
+        sigil(c,i+id*5,0,0,142,168,5.7)
         c.restore()
       }
-      for(let k=0;k<7;k++){
-        let x=(k%2?21:235),y=rand(k+32)*1024
+      // Incandescent seams spread up the edge and occasionally fork
+      // towards the carved glyphs. Preserve a dark gutter on either side.
+      c.shadowBlur=14
+      c.shadowColor='#ffad47'
+      for(let k=0;k<14;k++){
+        const sign=k%2?1:-1
+        let x=sign>0?7:249,y=rand(k+32+seed)*1024
         c.beginPath()
         c.moveTo(x,y)
-        for(let j=0;j<14;j++){
-          x+=22*(rand(j+k*37)-.5)
-          y+=rand(k+j*23)*22
+        for(let j=0;j<11;j++){
+          x+=26*(rand(j+k*37+seed)-.5)+sign*2.3
+          y+=rand(k+j*23)*14
           c.lineTo(x,y)
+          if(j===5){
+            c.lineTo(x+sign*17,y+5)
+            c.lineTo(x+sign*23,y+21)
+            c.moveTo(x,y)
+          }
         }
-        c.lineWidth=2
+        c.lineWidth=k%3?2.6:5
         c.stroke()
       }
     },1024)
-    const plate=mesh(root,new T.PlaneGeometry(.81*width,width*3.24),lightMat(script,hex))
+    const geometry=new T.BufferGeometry()
+    for(const [key,array,size] of [['position',positions,3],['normal',normals,3],['uv',uv,2],['color',colors,3]])
+      geometry.setAttribute(key,new T.Float32BufferAttribute(array,size))
+    mesh(group,geometry,rock).name='五色残碑'
+    const plate=mesh(group,new T.PlaneGeometry(.81*width,width*3.24),lightMat(script,hex))
     plate.position.set(0,-width*1.67-.23,.57).applyMatrix4(pivot.matrixWorld)
     plate.quaternion.copy(pivot.quaternion)
     plate.material.color.multiplyScalar(1.87)
     const source=new T.Vector3(0,-1.32,.73).applyMatrix4(pivot.matrixWorld)
-    const fire=glow(root,hex,3.4,.32,...source.toArray())
+    const fire=glow(group,hex,3.4,.32,...source.toArray())
     const tint=new T.Color(hex)
-    seals.push({source,angle:Math.atan2(source.x,source.z),plate,fire,tint})
+    seals.push({x,group,source,angle:Math.atan2(source.x,source.z),plate,fire,tint})
   })
-  const geometry=new T.BufferGeometry()
-  for(const [key,array,size] of [['position',positions,3],['normal',normals,3],['uv',uv,2],['color',colors,3]])
-    geometry.setAttribute(key,new T.Float32BufferAttribute(array,size))
-  mesh(root,geometry,rock).name='五色残碑'
   return seals
 }
 
@@ -241,16 +254,24 @@ export function createAltar(parentGroup){
   const root=new T.Group()
   root.name='五色祭坛'
   parentGroup.add(root)
-  const platform=createDais(root)
+  const map=basaltMap()
+  const platform=createDais(root,map)
   const chart=diagram(root)
-  const tablets=stones(root)
+  const tablets=stones(root,map)
   const incense=createIncense(root,tablets)
   const lights=lanterns(root)
-  return (t,p,h)=>{
+  return (t,p,h,aspect=16/9)=>{
     platform(t,p)
     chart(t,p)
     lights(t)
-    tablets.forEach(({plate,fire},i)=>{
+    // Keep the steles and the sources of their filaments in the same
+    // composition on narrow screens, without squeezing the carvings.
+    const spread=Math.min(1,(aspect/1.8)**.63)
+    tablets.forEach((stone,i)=>{
+      const {x,group,source,plate,fire}=stone
+      group.position.x=x*(spread-1)
+      source.x=group.position.x+fire.position.x
+      stone.angle=Math.atan2(source.x,source.z)
       const awaken=smooth(p,.075+i*.032,.29+i*.032)
       const pulse=.83+.17*sin(t*2.2+3*i)
       plate.material.opacity=.37+awaken*pulse

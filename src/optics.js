@@ -34,8 +34,9 @@ void main() {
     float rays=pow(.5+.5*sin(30.*a+2.*sin(17.*a+.41*clockTime)),6.);
     rays+=pow(.5+.5*sin(11.*a+sin(2.*a-.26*clockTime)),8.);
     float gleam=exp(-r*9.)*(.6+.45*rays)+exp(-abs(delta.y)*240.-r*5.);
-    c *= (1.-ritual*.12);
-    c += ritual*vec3(1.,.55,.21)*gleam*.63;
+    float shadow=1.-smoothstep(.08,.6,uv.x);
+    c *= 1.-ritual*(.25+.38*shadow+.15*(1.-smoothstep(.32,.55,uv.y)));
+    c += ritual*vec3(1.,.55,.21)*gleam*.34;
   }
   if(dawn>0.){
     // Restrained atmospheric solar breath & subtle anamorphic horizon streak
@@ -111,6 +112,68 @@ void main(){
   #include <colorspace_fragment>
 }`
 
+// The far current terminates at the painted star in moonpass. Invert the
+// sky projection so it follows the star through camera rolls and cropping.
+// Draw directly after the sky, before any of the foreground geometry.
+function passCurrent(sky) {
+  const geometry=new T.BufferGeometry()
+  let seed=71
+  const random=()=>(seed=seed*16807%2147483647)/2147483647
+  const seeds=Float32Array.from({length:11400*3},random)
+  geometry.setAttribute('position',new T.BufferAttribute(seeds,3))
+  const {ratio,roll,ritual,clockTime,scale,drift}=sky.uniforms
+  const material=new T.ShaderMaterial({
+    uniforms:{ratio,roll,ritual,clockTime,scale,drift,viewport:{value:1}},
+    depthTest:false,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      uniform float ratio,roll,ritual,clockTime,scale,viewport;
+      uniform vec2 drift;
+      varying vec2 spark;
+      void main(){
+        float seed=position.z;
+        float size=fract(seed*177.1);
+        float u=fract(position.x+clockTime*(.032+.042*seed));
+        float q=1.-u;
+        bool core=position.y<.38;
+        float strand=core?floor(7.*position.y):floor(18.*position.y);
+        float width=sin(strand*23.+u*7.+clockTime*.19);
+        float scatter=core?0.:(fract(18.*position.y)-.5)*(.12+pow(seed,4.)*6.);
+        float dy=.011*(width+scatter);
+        vec2 p;
+        bool upper=seed<.29;
+        if(upper){
+          p=vec2(.352+.33*(u-.29)*(u-.29)*2.3,.57+u*.37+dy);
+          p.x+=.016*width+.022*scatter;
+        }else{
+          float x=.779-.172*q*q+.062*sin(q*13.8)*smoothstep(0.,.1,q);
+          p=vec2(x+.014*q*(width+scatter),.702-q*.54+dy*smoothstep(0.,.09,q));
+        }
+        p=(p-.5-drift)*vec2(1.7778,1.)*max(1.,ratio/1.7778)/scale;
+        p=mat2(cos(roll),-sin(roll),sin(roll),cos(roll))*p;
+        gl_Position=vec4(p.x*2./ratio,p.y*2.,1.,1.);
+        float bright=pow(size,46.);
+        float twinkle=.63+.37*sin(clockTime*(1.+seed*3.)+seed*372.);
+        float gain=smoothstep(0.,.2,u)*(1.-smoothstep(.93,1.,u));
+        float d=(1.45+size*2.+bright*(core?7.:19.))*viewport/710.;
+        gl_PointSize=clamp(d,1.65,32.);
+        spark=vec2(gain*ritual*twinkle*(upper?.31:.66)*min(1.,d/1.65),bright);
+      }`,
+    fragmentShader:`
+      varying vec2 spark;
+      void main(){
+        vec2 p=abs(gl_PointCoord-.5)*2.;
+        float r=dot(p,p);
+        float rays=exp(-p.x*21.-p.y*2.)+exp(-p.y*28.-p.x*2.);
+        float v=exp(-r*6.)+spark.y*(rays+1.5*exp(-r*24.));
+        gl_FragColor=vec4(vec3(1.5,.81,.26)*v*spark.x,1.);
+      }`
+  })
+  const current=new T.Points(geometry,material)
+  current.renderOrder=-9999
+  current.frustumCulled=false
+  return current
+}
+
 export class Optics {
   constructor(renderer,scene) {
     this.renderer=renderer
@@ -139,13 +202,15 @@ export class Optics {
     const stars=new T.Mesh(plane,this.sky)
     stars.frustumCulled=false
     stars.renderOrder=-10000
-    scene.add(stars)
+    this.current=passCurrent(this.sky)
+    scene.add(stars,this.current)
     this.screen=new T.Mesh(plane,this.composite)
     this.screen.frustumCulled=false
     this.lens=new T.OrthographicCamera()
   }
   resize(quality) {
     const {width,height}=this.renderer.domElement
+    this.current.material.uniforms.viewport.value=height
     const samples=quality==='high'?Math.min(this.renderer.capabilities.maxSamples,4):0
     if(this.color.samples!==samples){
       this.color.dispose()
@@ -187,6 +252,7 @@ export class Optics {
       camera.updateMatrix()
       sky.drift.value.y=clamp(camera.matrix.elements[9]*-.25,-margin,margin)
     }
+    this.current.visible=sky.ritual.value>0
     const r=this.renderer
     r.setRenderTarget(this.color)
     r.render(scene,camera)
