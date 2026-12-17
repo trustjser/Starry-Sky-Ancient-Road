@@ -2,7 +2,13 @@
 
 一段约两分钟的第三人称 3D 飞行游戏。你扮演一名原创修士，在函谷关唤醒五色祭坛，驾驭万物母气鼎，循北斗七星横渡星海，穿过葬星渊和北斗天门，在北斗星域的山巅落地。
 
-![函谷关五色祭坛实机画面](docs/hangu.jpg)
+![函谷关五色祭坛聚气时的实机近景](docs/ritual.jpg)
+
+## 函谷关 · 五色祭坛
+
+开场镜头从[祭坛上空](docs/hangu.jpg)推向鼎身。五座残碑依次亮起，光沿符文离开碑面，汇入三足之间。熔金沿石台裂隙漫开，鼎身的饕餮双目泛起金光，远处的星流指向云海尽头。
+
+祭坛和鼎参照[封面原画](public/art/star-sea.png)建模。残碑、星门、母气盾和北斗落地法阵共用 [56 种符文](src/sigils.js)，由笔画路径绘制。地名和操作提示保留汉字。
 
 ## 开始游戏
 
@@ -21,6 +27,10 @@
 | 通关后欣赏景色 | 空格隐藏界面，空格或 Esc 恢复 | 点「隐去界面」，再点画面恢复 |
 
 ## 星海异象
+
+| 御鼎飞行 | 星门合拢 |
+| --- | --- |
+| ![飞越金色星流](docs/flight.jpg) | ![符文星门前的射线预警](docs/gate.jpg) |
 
 - 宇宙射线出现预警时，向红色区域两侧闪避。遇到十字射线要同时离开横纵两个范围，也可在命中前开盾或施展行字秘。
 - 脉冲星会在第一和第三段航程中出现。每次先后从两侧放出扩散的辐射环。看清下一颗星核的位置，向反方向飞出外圈。来不及撤离时，在波前扫过时开盾或冲刺。
@@ -50,4 +60,4 @@ npm run build
 
 Vite 开发服务器默认只监听本机。构建会同时生成网站入口 `dist/index.html` 和单文件版 `dist/星空古路.html`，并校验后者内嵌的代码、样式与图片。部署网站时只需发布 `index.html`、`assets` 和 `art`。
 
-飞行规则在 [voyage.js](src/voyage.js) 与 [hazards.js](src/hazards.js)。[rituals.js](src/rituals.js) 负责序章、落地和运镜，[altar.js](src/altar.js) 与 [summit.js](src/summit.js) 构建两处场景。渲染在 [flight.js](src/flight.js) 与 [optics.js](src/optics.js)。[美术记录](ART.md) 包含位图文件及生成提示词。
+飞行规则在 [voyage.js](src/voyage.js) 与 [hazards.js](src/hazards.js)。[rituals.js](src/rituals.js) 负责序章、落地和运镜，[altar.js](src/altar.js) 与 [summit.js](src/summit.js) 构建两处场景。石台、鼎与聚气特效分别在 [dais.js](src/dais.js)、[ding.js](src/ding.js) 和 [incense.js](src/incense.js)。渲染在 [flight.js](src/flight.js) 与 [optics.js](src/optics.js)。[美术记录](ART.md) 包含位图文件及生成提示词。

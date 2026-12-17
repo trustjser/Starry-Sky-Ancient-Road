@@ -272,9 +272,9 @@ function underfire(parent,random){
       return [...polar(a,r+.013*irregular+s*w,y),0xffbe59,b*(.74+.32*irregular),s,1]
     })
   }
-  const clock={value:0},charge={value:0}
+  const clock={value:0},charge={value:0},intensity={value:1}
   const material=new T.ShaderMaterial({
-    uniforms:{clock,charge},vertexColors:true,transparent:true,depthWrite:false,
+    uniforms:{clock,charge,intensity},vertexColors:true,transparent:true,depthWrite:false,
     blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`
       centroid varying vec2 edge;
@@ -287,7 +287,7 @@ function underfire(parent,random){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      uniform float clock,charge;
+      uniform float clock,charge,intensity;
       centroid varying vec2 edge;
       varying vec3 radiance;
       varying vec2 plane;
@@ -303,23 +303,39 @@ function underfire(parent,random){
         float surge=exp(-abs(radius-charge*8.)*2.5);
         vec3 c=vec3(2.8,.72,.053)*spill+vec3(4.5,3.2,1.12)*filament;
         c=mix(vec3(5.,2.3,.32),c,edge.y);
-        gl_FragColor=vec4(c*radiance*flicker*fire*(.61+.53*charge+.88*surge),1.);
+        gl_FragColor=vec4(c*radiance*flicker*fire*(.61+.53*charge+.88*surge)*intensity,1.);
       }`
   })
-  heat.bake(parent,'熔金地脉',material).renderOrder=1
-  return (t,p)=>{
-    clock.value=t
-    charge.value=smoothstep(p,.1,.85)
-  }
+  const veins=heat.bake(parent,'熔金地脉',material)
+  veins.renderOrder=1
+  return veins
 }
 
-export function createDais(parent,map=basaltMap()){
+function carveDais(map){
   let seed=7611
   const random=()=>(seed=seed*16807%2147483647)/2147483647
   const rock=new Batch(),metal=new Batch()
   daisStone(rock,metal,random)
   const params={map,bumpMap:map,vertexColors:true,side:T.DoubleSide}
-  rock.bake(parent,'玄武岩祭台',new T.MeshStandardMaterial({...params,bumpScale:.73,metalness:.09,roughness:.84}))
-  metal.bake(parent,'卷云铸纹',new T.MeshStandardMaterial({...params,bumpScale:.24,metalness:.48,roughness:.53}))
-  return underfire(parent,random)
+  const cast=new T.Group()
+  const stone=rock.bake(cast,'玄武岩祭台',new T.MeshStandardMaterial({...params,bumpScale:.73,metalness:.09,roughness:.84}))
+  const relief=metal.bake(cast,'卷云铸纹',new T.MeshStandardMaterial({...params,bumpScale:.24,metalness:.48,roughness:.53}))
+  return {stone,relief,veins:underfire(cast,random)}
+}
+
+// The two ends of the journey share the same carving, each with its own
+// ignition time. Replay must never leave the departure altar illuminated.
+const carvings=new WeakMap()
+export function createDais(parent,map=basaltMap()){
+  if(!carvings.has(map))carvings.set(map,carveDais(map))
+  const {stone,relief,veins}=carvings.get(map)
+  const fire=veins.clone()
+  fire.material=veins.material.clone()
+  parent.add(stone.clone(),relief.clone(),fire)
+  const {clock,charge,intensity}=fire.material.uniforms
+  return (t,p,gain=1)=>{
+    clock.value=t
+    charge.value=smoothstep(p,.1,.85)
+    intensity.value=gain
+  }
 }
