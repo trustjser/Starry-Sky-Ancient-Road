@@ -7,7 +7,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build --base=./ && node scripts/offline.mjs && node scripts/check-offline.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test"
+    "test": "node --test",
+    "audio:build": "node scripts/audio/build-audio.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
