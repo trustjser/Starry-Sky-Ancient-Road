@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { MockAudioContext } from './helpers/mock-audio.js'
 import { AUDIO_MANIFEST, AssetBank, decodeBase64, readOfflineBundle } from '../src/audio/assets.js'
 import { AudioMixer } from '../src/audio/mixer.js'
+import { MusicDirector, resolveTrack } from '../src/audio/music.js'
 
 test('AUDIO_MANIFEST declares exact 9 BGM and 24 SFX entries with unique keys and files', () => {
   assert.equal(AUDIO_MANIFEST.length, 33)
@@ -93,4 +94,78 @@ test('AudioMixer routes buses, sweeps pause lowpass, applies non-stacking duckin
   assert.equal(mixer.duckGain.gain.events.length, beforeLen)
 
   mixer.dispose()
+})
+
+test('resolveTrack maps all 9 BGM tracks and arrival handoff accurately', () => {
+  assert.deepEqual(resolveTrack({ phase: 'menu' }), { key: 'bgm-menu', loop: true })
+  assert.deepEqual(resolveTrack({ phase: 'intro', t: 3.2 }), { key: 'bgm-intro', loop: false, offset: 3.2 })
+  assert.deepEqual(resolveTrack({ phase: 'flight', stage: 0 }), { key: 'bgm-road', loop: true })
+  assert.deepEqual(resolveTrack({ phase: 'flight', stage: 1 }), { key: 'bgm-abyss', loop: true })
+  assert.deepEqual(resolveTrack({ phase: 'flight', stage: 2 }), { key: 'bgm-gate', loop: true })
+  assert.deepEqual(resolveTrack({ phase: 'flight', stage: 1, dragon: 5 }), { key: 'bgm-dragon', loop: true })
+  assert.deepEqual(resolveTrack({ phase: 'preview', dragon: 6 }), { key: 'bgm-dragon', loop: true })
+  assert.deepEqual(resolveTrack({ phase: 'win', arrival: 4.0 }), { key: 'bgm-arrival', loop: false, offset: 4.0 })
+  assert.deepEqual(resolveTrack({ phase: 'win', arrival: 11.7 }), { key: 'bgm-summit', loop: true })
+  assert.deepEqual(resolveTrack({ phase: 'loss' }), { key: 'bgm-loss', loop: true })
+})
+
+test('MusicDirector syncs intro/arrival offsets, handles skipArrival/replayArrival, and preserves playback on pause', async () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  const fakeDoc = { getElementById: () => ({ textContent: JSON.stringify(bundle) }) }
+  const assets = new AssetBank(ctx, { document: fakeDoc })
+  await assets.preload()
+
+  const music = new MusicDirector(ctx, assets, mixer)
+  // Late unlock mid-intro starts at offset 4.2s
+  music.sync({ phase: 'intro', t: 4.2, paused: false })
+  assert.equal(music.currentKey, 'bgm-intro')
+  const introSrc = ctx.sources.at(-1)
+  assert.equal(introSrc.loop, false)
+  assert.ok(Math.abs(introSrc.started.offset - 4.2) < 1e-6)
+
+  // Pause and resume must NOT restart the track
+  const beforeCount = ctx.sources.length
+  music.sync({ phase: 'intro', t: 4.2, paused: true })
+  music.sync({ phase: 'intro', t: 4.2, paused: false })
+  assert.equal(ctx.sources.length, beforeCount)
+
+  // Stage transitions crossfade cleanly
+  music.sync({ phase: 'flight', stage: 0, paused: false })
+  assert.equal(music.currentKey, 'bgm-road')
+  music.sync({ phase: 'flight', stage: 1, paused: false })
+  assert.equal(music.currentKey, 'bgm-abyss')
+
+  // Arrival -> skipArrival -> replayArrival
+  music.sync({ phase: 'win', arrival: 0.2, paused: false })
+  assert.equal(music.currentKey, 'bgm-arrival')
+  music.sync({ phase: 'win', arrival: 12, paused: false })
+  assert.equal(music.currentKey, 'bgm-summit')
+  // Replay jumps arrival back to 0 -> restarts bgm-arrival from offset 0
+  music.sync({ phase: 'win', arrival: 0, paused: false })
+  assert.equal(music.currentKey, 'bgm-arrival')
+  assert.equal(ctx.sources.at(-1).started.offset, 0)
+
+  music.dispose()
+})
+
+test('MusicDirector plays procedural fallback pad before decode completes and switches seamlessly once ready', () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const assets = new AssetBank(ctx, { document: null, fetch: null })
+  const music = new MusicDirector(ctx, assets, mixer)
+
+  music.sync({ phase: 'menu', paused: false })
+  assert.equal(music.currentKey, 'bgm-menu')
+  assert.ok(ctx.oscillators.length >= 2, 'expected fallback oscillators when buffer is absent')
+
+  // Simulate asset finishing decode
+  const buf = ctx.createBuffer(2, 48000 * 10, 48000)
+  assets.buffers.set('bgm-menu', buf)
+  music.onAssetReady('bgm-menu')
+  assert.equal(ctx.sources.length, 1)
+  assert.equal(ctx.sources[0].buffer, buf)
+
+  music.dispose()
 })
