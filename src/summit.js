@@ -5,7 +5,7 @@ import { createDipperRuneMap } from './summitTextures.js'
 import { buildSummitAltar } from './summitAltar.js'
 import { buildCliff } from './summitCliff.js'
 import { buildWelcomingPine } from './summitPine.js'
-import { buildSwordStele } from './summitStele.js'
+import { buildArmillary } from './summitArmillary.js'
 
 const { sin, cos, PI, pow, hypot, abs, max, min, sqrt } = Math
 const TAU = PI * 2
@@ -462,7 +462,8 @@ function buildLandingVFX(parent, random) {
     uniforms: { age: { value: 0 } },
     vertexShader: `
       uniform float age;
-      varying vec3 tint;
+      centroid varying vec3 tint;
+      centroid varying float across;
       void main() {
         float t = clamp(age * 1.38 - (1.0 - position.y) * 0.25 - uv.y * 0.05, 0.0, 1.0);
         float radius = 0.28 + 3.25 * t * (2.0 - t);
@@ -470,14 +471,16 @@ function buildLandingVFX(parent, random) {
         vec3 pos = vec3(cos(a), 0.0, sin(a)) * length(position.xz) * radius;
         pos.y = 0.04 + (0.85 + 3.2 * position.y) * t * (1.75 - t);
         vec4 eye = modelViewMatrix * vec4(pos, 1.0);
-        eye.x += (uv.x - 0.5) * 0.017;
-        tint = color * 1.50 * (1.0 - uv.y) * sin(3.1415926 * t);
+        across = uv.x*2.-1.;
+        eye.x += across * (0.004+0.008*(1.-uv.y));
+        tint = color * 1.33 * (1.0 - uv.y) * sin(3.1415926 * t);
         gl_Position = projectionMatrix * eye;
       }
     `,
     fragmentShader: `
-      varying vec3 tint;
-      void main() { gl_FragColor = vec4(tint, 1.0); }
+      centroid varying vec3 tint;
+      centroid varying float across;
+      void main() { gl_FragColor = vec4(max(tint,vec3(0.)), exp(-4.8*across*across)); }
     `
   })
   const wake = rays.bake(parent, sparksMat)
@@ -556,7 +559,7 @@ function buildAtmosphericMotes(parent, random, time) {
   const seeds = Array.from({ length: count }, (_, i) => {
     const foreground = i < 76
     if (foreground) {
-      // Drifting golden dust motes & pine pollen around the terrace, pine boughs, and stele
+      // Drifting golden dust motes & pine pollen around the terrace, pine boughs, and armillary
       return {
         x: (random() - 0.5) * 11.5,
         y: 0.2 + random() * 4.8,
@@ -744,7 +747,7 @@ export function createSummit(parent) {
   const updateAltar = buildSummitAltar(parent, time, awaken)
   buildCliff(parent,random,time,gust)
   buildWelcomingPine(parent,random,time,gust)
-  const updateStele = buildSwordStele(parent,random,time)
+  const updateArmillary = buildArmillary(parent)
   const updateGodRays = buildGodRays(parent, time)
   buildCloudSea(parent, time)
   const updateLanding = buildLandingVFX(parent, random)
@@ -757,7 +760,7 @@ export function createSummit(parent) {
     gust.value = wave > 0 && wave < 1 ? sin(PI * pow(wave, 0.7)) : 0
     updateVeins(seconds)
     updateAltar(seconds)
-    updateStele(seconds)
+    updateArmillary(seconds)
     updateGodRays(seconds)
     updateLanding(seconds)
     updateMotes(seconds)

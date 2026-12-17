@@ -90,19 +90,19 @@ function needles(shoots,random,time,gust) {
       void main(){
         vec4 fibre=texture2D(atlas,st);
         float gap=1.-clamp(fibre.a,0.,1.);
-        float cover=1.-gap*gap*gap;
+        float cover=1.-gap*gap;
         float lift=smoothstep(.25,.95,st.y);
-        float trans=smoothstep(.52,1.,sun)*lift;
-        vec3 deep=vec3(.0025,.012,.014);
-        vec3 jade=vec3(.038,.112,.051);
-        vec3 col=mix(deep,jade,sun*sun*(.34+.66*lift))*(.52+fibre.r);
+        float trans=smoothstep(.41,.98,sun)*lift;
+        vec3 deep=vec3(.004,.022,.022);
+        vec3 jade=vec3(.055,.186,.088);
+        vec3 col=mix(deep,jade,sun*(.31+.69*lift))*(.56+fibre.r);
         col+=vec3(.88,.53,.12)*trans*glint*(.2+.85*fibre.g);
         gl_FragColor=vec4(col,cover);
       }`
   })
   const tree=new T.Mesh(g,mat)
   tree.name='苍松针簇'
-  tree.renderOrder=-4
+  tree.renderOrder=1
   return tree
 }
 
@@ -189,24 +189,24 @@ export function buildWelcomingPine(parent,random,time,gust) {
     const [sx,sy,sz]=origin
     limb([[sx,sy,sz,.055*r], [lerp(sx,x,.54),lerp(sy,y,.48)-.055,lerp(sz,z,.6),.031*r],
       [x,y,z,.009]],6,3)
-    const tilt=(random()-.5)*.31
+    const tilt=(random()-.5)*.49
     const exposure=.68+.32*random()
     const sprigs=12+Math.round(r*16)
     for(let i=0;i<sprigs;i++){
       const a=i*2.39996, u=Math.sqrt((i+.45)/sprigs)
       const dx=r*u*cos(a), dz=r*u*sin(a)*.78
-      const dy=r*(.44-.32*u*u)+tilt*dx+.11*(random()-.5)
+      const dy=r*(.49-.41*u*u)+tilt*dx+.165*(random()-.5)+.044*cos(9*a+3*x)
       const tip=vec(x+dx,y+dy,z+dz)
       const elbow=vec(x+.62*dx,y+.29*dy,z+.56*dz)
       limb([[x,y,z,.014], [...elbow.toArray(),.009],[...tip.toArray(),.003]],4,1)
       const light=smoothstep(.7-u*u*.42-.34*sin(a)*u+.2*dx+.08*random(),.06,.84)
       for(let j=0;j<3;j++){
         const center=tip.clone().lerp(elbow,j*.24)
-        center.x+=(random()-.5)*.16
-        center.y+=random()*.078
+        center.x+=(random()-.5)*.127
+        center.y+=random()*.083-(j===2?.06:0)
         center.z+=(random()-.5)*.09
-        shoots.push({p:center,size:(.21+.2*random())*(.8+r*.47),
-          lean:-dx+.8*(random()-.5),sun:light*exposure*(1-.28*j),seed:tau*random()})
+        shoots.push({p:center,size:(.163+.21*random())*(.8+r*.47),
+          lean:-dx+1.28*(random()-.5),sun:light*exposure*(1-.19*j),seed:tau*random()})
       }
     }
   }

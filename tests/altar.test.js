@@ -6,7 +6,8 @@ import { makeDing } from '../src/ding.js'
 import { createIncense } from '../src/incense.js'
 import { createRider } from '../src/rider.js'
 import { Rituals } from '../src/rituals.js'
-import { INTRO } from '../src/voyage.js'
+import { buildSummitAltar } from '../src/summitAltar.js'
+import { ARRIVAL, INTRO } from '../src/voyage.js'
 
 function checkGeometry(root) {
   root.traverse(({ geometry, name }) => {
@@ -96,6 +97,34 @@ test('the three feet meet the basalt at rest and the altar charges before takeof
   draw(0)
   assert.equal(heat.charge.value, 0)
   assert.ok(Math.abs(new T.Box3().setFromObject(rider.vessel).min.y) < .01)
+})
+
+test('the five-colour landing altar shares stone with Hangu but keeps its stairs clear and lights independent', () => {
+  const departure = new T.Group(), arrival = new T.Group()
+  const launch = createDais(departure)
+  const land = buildSummitAltar(arrival, { value: 0 }, { value: 0 })
+  checkGeometry(arrival)
+  const gems = arrival.getObjectByName('五色玉髓')
+  const colors = new Set()
+  for (let i = 0; i < gems.count; i++) {
+    const color = new T.Color()
+    gems.getColorAt(i, color)
+    colors.add(color.getHex())
+  }
+  assert.equal(colors.size, 5)
+  const before = departure.getObjectByName('玄武岩祭台').geometry
+  const after = arrival.getObjectByName('玄武岩祭台').geometry
+  assert.equal(before.attributes.position, after.attributes.position)
+  assert.ok(after.drawRange.count < before.index.count && before.drawRange.count >= before.index.count)
+  const heat = group => group.getObjectByName('熔金地脉').material.uniforms.charge.value
+  launch(0, 0)
+  land(ARRIVAL)
+  assert.equal(heat(departure), 0)
+  assert.equal(heat(arrival), 1)
+  launch(INTRO, 1)
+  land(0)
+  assert.equal(heat(departure), 1)
+  assert.equal(heat(arrival), 0)
 })
 
 test('the five currents ignite at their own steles, carry sparks upward and fade cleanly', () => {

@@ -3,6 +3,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { createRider } from '../src/rider.js'
 import { Rituals } from '../src/rituals.js'
+import { buildArmillary } from '../src/summitArmillary.js'
 import { ARRIVAL, INTRO, LANDING, ROUTE, Voyage } from '../src/voyage.js'
 
 const events = game => game.events.map(e => e.name)
@@ -133,6 +134,27 @@ test('cinematic framing keeps the rider and tripod in view on desktop and phone'
         const shot = `${phase} at ${t}s, aspect ${aspect}: ${min.toArray()} to ${max.toArray()}`
         assert.ok(min.x > -1 && max.x < 1 && min.z > -1 && max.z < 1, shot)
         assert.ok(min.y > -.9 && max.y < .9 && max.y - min.y > .1, shot)
+      }
+    }
+  }
+})
+
+test('the seven-star calendar stays in frame throughout the final camera drift', () => {
+  const scene = stage()
+  const summit = scene.places.win
+  summit.update = buildArmillary(summit.group)
+  const ring = summit.group.getObjectByName('符文历带')
+  const point = new T.Vector3()
+  for (const aspect of [1240 / 588, 16 / 9, 390 / 844]) {
+    const camera = new T.PerspectiveCamera(56, aspect, .1, 300)
+    for (let arrival = ARRIVAL; arrival <= ARRIVAL + 27; arrival++) {
+      scene.draw({ phase: 'win', arrival }, camera)
+      camera.updateMatrixWorld()
+      summit.group.updateMatrixWorld()
+      const { position } = ring.geometry.attributes
+      for (let i = 0; i < position.count; i++) {
+        point.fromBufferAttribute(position, i).applyMatrix4(ring.matrixWorld).project(camera)
+        assert.ok(point.x > 0 && point.x < 1 && Math.abs(point.y) < 1, `ring clipped at ${arrival}s on ${aspect}`)
       }
     }
   }

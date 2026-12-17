@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, Vector3 } from 'three'
+import { Box3, Group, Vector3 } from 'three'
 import { createDragons } from '../src/dragons.js'
 import { createRider } from '../src/rider.js'
 import { createBeast } from '../src/beasts.js'
@@ -98,20 +98,30 @@ test('rider and both beasts animate without invalid vertices or pose transforms'
   }
 })
 
-test('summit builds ancient terrace, pine, stele, dipper veins and cranes without blocking the eastern palace vista', () => {
+test('summit keeps the armillary below the palace vista and lights its seven stars on landing', () => {
   const root = new Group()
   const update = createSummit(root)
-  for (const name of ['仙台断阶', '迎客古松', '北斗剑碑', '北斗星脉', '云海仙鹤']) {
+  for (const name of ['仙台断阶', '迎客古松', '北斗浑天仪', '北斗星脉', '云海仙鹤', '苍岩叠嶂', '苍松针簇', '山蕨与芒草']) {
     assert.ok(root.getObjectByName(name), `missing summit landmark: ${name}`)
   }
-  const stele = root.getObjectByName('北斗剑碑')
-  let steleVertices = 0
-  stele.traverse(node => {
-    if (node.isMesh && node.geometry?.attributes.position) {
-      steleVertices += node.geometry.attributes.position.count
-    }
-  })
-  assert.ok(steleVertices > 200, `expected sculpted stele > 200 vertices, got ${steleVertices}`)
+  const instrument = root.getObjectByName('北斗浑天仪')
+  const stars = instrument.getObjectByName('北斗七星')
+  const calendar = instrument.getObjectByName('符文历带')
+  assert.equal(stars.count, 7)
+  update(0)
+  const dormant = stars.instanceMatrix.array.slice()
+  const initial = calendar.rotation.y
+  update(ARRIVAL)
+  root.updateMatrixWorld()
+  const bounds = new Box3().setFromObject(instrument, true)
+  assert.ok(bounds.max.y < 2 && bounds.min.x > 2.5, 'casting blocks the dawn')
+  assert.ok(calendar.rotation.y > initial)
+  for (let i = 0; i < stars.count; i++) {
+    assert.ok(stars.instanceMatrix.array[i * 16] > dormant[i * 16], 'dormant guide star')
+  }
+  update(0)
+  assert.equal(calendar.rotation.y, initial)
+  assert.deepEqual(stars.instanceMatrix.array, dormant)
 
   // Ensure no distant 3D floating island blocks the right-side painted celestial palace (x > 8, z < -25).
   for (const child of root.children) {

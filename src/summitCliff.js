@@ -31,14 +31,17 @@ function survey(positions,indices) {
       }
     }
   }
-  return (x,z)=>map[Math.round(axis(x))+n*Math.round(axis(z))]??-12
+  return (x,z)=>{
+    const u=Math.round(axis(x)),v=Math.round(axis(z))
+    return u>=0&&u<n&&v>=0&&v<n?map[u+n*v]:-12
+  }
 }
 
 // World-space grain stays continuous across neighbouring pieces. The two
 // strata share a tilt, with weathering and moss strongest on sheltered ledges.
 function granite(){
   const map=basaltMap()
-  const mat=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.87})
+  const mat=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.77})
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 bed,face;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -55,20 +58,24 @@ function granite(){
       float detail=texture2D(map,vec2(p.x+p.z*.44,p.y-p.z*.81)*3.35).r;
       float ridge=abs(sin(34.*p.y+wash*3.5+grain*2.2));
       float seam=1.-smoothstep(.02,.17+min(.35,fwidth(ridge)),ridge);
-      vec3 mineral=mix(vec3(.55,.75,.95),vec3(1.27,1.12,.91),wash);
-      float moss=smoothstep(.46,.77,face.y)*smoothstep(.62,.90,wash+.32*grain+.16*detail-.19);
-      diffuseColor.rgb*=mix(mineral,vec3(.57,.83,.27),moss)*
-        (.22+.76*grain+.36*detail)*(1.-.32*seam*(1.-w.y));
+      vec3 mineral=mix(vec3(.52,.74,.86),vec3(1.21,1.10,.98),smoothstep(.23,.81,wash));
+      float moss=smoothstep(.25,.7,face.y)*smoothstep(.56,.92,wash+.44*grain+.33*detail-.33);
+      diffuseColor.rgb*=mix(mineral,vec3(.63,.95,.43),moss)*
+        (.14+.86*grain+.48*detail)*(1.-.36*seam*(1.-w.y));
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec3 dx=dFdx(vViewPosition),dy=dFdy(vViewPosition);
-      float h=.0022*grain+.0012*detail-.001*seam;
+      float h=.005*grain+.0034*detail-.0025*seam;
       vec3 u=cross(dy,normal),v=cross(normal,dx);
       float det=dot(dx,u);
       vec3 slope=(u*dFdx(h)+v*dFdy(h))*sign(det)/max(abs(det),1.e-6);
       normal=normalize(normal+clamp(slope,vec3(-.34),vec3(.34)));
     `).replace('#include <opaque_fragment>',`
-      float haze=.67*(1.-smoothstep(-4.5,-.91,bed.y));
+      float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      float light=smoothstep(-.26,.86,dot(face,normalize(vec3(.2,.5,-1.))));
+      outgoingLight+=vec3(.54,.31,.11)*edge*edge*edge*light*(.39+.55*grain);
+      outgoingLight+=diffuseColor.rgb*vec3(.045,.072,.087);
+      float haze=(1.-smoothstep(-4.1,-.91,bed.y+.51*wash+.25*grain));
       outgoingLight=mix(outgoingLight,vec3(.26,.37,.46),haze);
       #include <opaque_fragment>
     `)
@@ -79,13 +86,13 @@ function granite(){
 export function buildCliff(parent,random,time,gust){
   const pos=[],idx=[],colors=[],uv=[]
   const col=new T.Color()
-  const shades=[0x66727e,0x4d5e6b,0x756e68,0x565b62,0x4b555e]
+  const shades=[0x6b7983,0x526574,0x777269,0x656d75,0x4b5b65]
   // Form a broken polygon, split each edge into several chips, then erode
   // the lip and recede under it. Vertical joints continue through the strata.
   function ledge(x,y,z,rx,rz,h,yaw,tilt,step=false) {
     const size=min(rx,rz,h)
     const sides=step?4:5+floor(random()*4)
-    const cuts=step?7:rx>.75?5:rx>.25?3:1
+    const cuts=step?7:rx>.75?4:rx>.28?2:1
     const phase=step?PI/4:random()*tau
     const rim=[]
     col.setHex(step?0x626873:shades[floor(random()*shades.length)])
@@ -140,20 +147,20 @@ export function buildCliff(parent,random,time,gust){
     }
   }
   // Continuous bedrock below the carved dais and intermittent ridges.
-  ledge(0,-.62,0,5.31,5.2,4,0,0)
+  ledge(0,-.62,0,5.31,5.2,13,0,0)
   for(let i=0;i<24;i++){
     const a=i*tau/24,front=cos(a)>.69,back=cos(a)<-.49
     const r=4+random()*.52
     const x=sin(a)*r*1.2,z=cos(a)*r
     const y=back?-.82:front?-.63:-.21
-    ledge(x,y-.48-random(),z,1.1+random(),1.6,4.8,a,.38*(random()-.5))
+    ledge(x,y-.48-random(),z,1.1+random(),1.6,11,a,.38*(random()-.5))
     if(abs(x)<1.7&&front)continue
     for(let j=0;j<3;j++){
       ledge(x*.9+.35*random(),y-.24*j+.2*random(),z,.76+random()*.86,
         .78+random()*.75,.41+.29*random(),a,.43*(random()-.5))
     }
   }
-  // Distinct outcrops for the tree, stele and two sides of the stair.
+  // Distinct outcrops for the tree, armillary and two sides of the stair.
   for(const [x,y,z,rx,rz,yaw,tilt] of [
     [-4.14,.39,-.54,1.41,1.33,.18,-.15],[-4.84,.18,.63,1.62,.79,-.26,-.21],
     [-3.54,.1,.98,1.27,.81,.72,-.14],[-3.69,.01,-1.75,1.03,.84,.52,-.18],
@@ -167,6 +174,19 @@ export function buildCliff(parent,random,time,gust){
   }
   for(let i=0;i<4;i++){
     ledge(.04*sin(i*4),-.19-i*.15,3.43+.4*i,1.3+.08*random(),.245,.32,.016*sin(i*3),.017*(random()-.5),true)
+  }
+  // Break up the cliff lip in profile. Thin shelves angle out into the
+  // light above the deep joints exposed by the descending stairs.
+  for(const side of [-1,1]){
+    for(let i=0;i<17;i++){
+      const a=.29+1.43*random()
+      const radius=3.92+random()*.76
+      const x=side*radius*sin(a),z=radius*cos(a)
+      const cap=.1+.28*random()-.49*cos(a)
+      const size=.32+.55*random()
+      ledge(x,cap,z,size,.26+size*.54,.86,-side*a,.5*side*random())
+      ledge(x,cap-.19,z+.18,size*1.18,size*.86,.65,-side*a,.31*side)
+    }
   }
   const floorAt=survey(pos,idx)
   const sites=[]
@@ -184,7 +204,7 @@ export function buildCliff(parent,random,time,gust){
       const yy=floorAt(xx,zz)
       if(yy<-.85||hypot(xx,zz)<3.16)continue
       if(j===0||j===1&&random()<.54){
-        const size=(.105+.31*random()**1.8)*(z>2.8?.8:1)
+        const size=(.165+.38*random()**1.52)*(z>2.8?.79:1)
         sites.push({x:xx,y:yy-.015,z:zz,size})
       }else{
         const h=.013+random()**1.7*.097

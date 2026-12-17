@@ -12,7 +12,8 @@ const ease=T.MathUtils.smootherstep
 function shadowSurfaces(node) {
   if (!node.isMesh || node.material.transparent) return
   if (node.material.isMeshStandardMaterial || node.material.isMeshLambertMaterial) {
-    node.castShadow=node.receiveShadow=true
+    node.receiveShadow=true
+    node.castShadow=!node.userData.receiveOnly
   }
 }
 
@@ -227,8 +228,8 @@ export class Rituals {
       sun.color.setHex(0xffd292)
       sun.intensity=2.65+1.45*smooth(t,4.8,9.2)
       if(this.fill){
-        this.fill.color.setHex(0x7aa6d4)
-        this.fill.intensity=.48
+        this.fill.color.setHex(0x9cc2e6)
+        this.fill.intensity=.82
         this.fill.position.set(-4,3,5)
       }
       skyLight.color.setHex(0xffeacc)
@@ -259,6 +260,11 @@ export class Rituals {
       camera.position.set((-4.2+6.1*glide-1.9*final)*(1-.52*narrow)+breathe*.28,
         9*drop+5.35-3.88*glide+.88*final+.07*breathe,14-9.1*glide+3.95*final+2.5*narrow)
       camera.position.z+=1.75*(1-jump)+.48*hop+4.1*narrow*(1-final)
+      // Pull back as the shot opens so the armillary and roots stay inside
+      // the portrait safe area. Preserve the intimacy of the landing.
+      const portrait=final*smooth(1-camera.aspect,.25,.6)
+      camera.position.z+=4.6*portrait
+      camera.position.y+=1.46*portrait
       camera.lookAt(0,h+.38+.58*jump+.18*final,root.position.z-3.35*final)
       camera.fov=57-16.5*glide+6.8*final+narrow*20
       roll=-.048*(1-glide)

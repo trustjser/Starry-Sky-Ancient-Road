@@ -218,7 +218,9 @@ function daisStone(rock,metal,random){
   course(rock,random,5.63,6.25,-.211,.61,31,basalt,.44,1)
   course(rock,random,5.79,6.38,-.682,.86,24,slab,.17,1.37)
   scrollwork(metal,random)
+  const dressed=rock.index.length
   rubble(rock,random)
+  return dressed
 }
 
 // Incandescent joints below the stone and branching hairline fissures above.
@@ -315,23 +317,31 @@ function carveDais(map){
   let seed=7611
   const random=()=>(seed=seed*16807%2147483647)/2147483647
   const rock=new Batch(),metal=new Batch()
-  daisStone(rock,metal,random)
+  const dressed=daisStone(rock,metal,random)
   const params={map,bumpMap:map,vertexColors:true,side:T.DoubleSide}
   const cast=new T.Group()
   const stone=rock.bake(cast,'玄武岩祭台',new T.MeshStandardMaterial({...params,bumpScale:.73,metalness:.09,roughness:.84}))
   const relief=metal.bake(cast,'卷云铸纹',new T.MeshStandardMaterial({...params,bumpScale:.24,metalness:.48,roughness:.53}))
-  return {stone,relief,veins:underfire(cast,random)}
+  return {stone,relief,veins:underfire(cast,random),dressed}
 }
 
 // The two ends of the journey share the same carving, each with its own
 // ignition time. Replay must never leave the departure altar illuminated.
 const carvings=new WeakMap()
-export function createDais(parent,map=basaltMap()){
+export function createDais(parent,map=basaltMap(),{rubble=true}={}){
   if(!carvings.has(map))carvings.set(map,carveDais(map))
-  const {stone,relief,veins}=carvings.get(map)
+  const {stone,relief,veins,dressed}=carvings.get(map)
+  const blocks=stone.clone()
+  if(!rubble){
+    // Keep the final stair clear without allocating a second set of buffers.
+    const g=blocks.geometry=new T.BufferGeometry()
+    for(const [name,attr] of Object.entries(stone.geometry.attributes))g.setAttribute(name,attr)
+    g.setIndex(stone.geometry.index)
+    g.setDrawRange(0,dressed)
+  }
   const fire=veins.clone()
   fire.material=veins.material.clone()
-  parent.add(stone.clone(),relief.clone(),fire)
+  parent.add(blocks,relief.clone(),fire)
   const {clock,charge,intensity}=fire.material.uniforms
   return (t,p,gain=1)=>{
     clock.value=t
