@@ -5,3 +5,4 @@ dist/
 .worktrees/
 .superpowers/
 art-src/
+__pycache__/

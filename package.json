@@ -9,7 +9,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test",
     "audio:build": "node scripts/audio/build-audio.mjs",
-    "icons:build": "node scripts/generate-icons.mjs"
+    "icons:build": "node scripts/generate-icons.mjs",
+    "boss:build": "node scripts/build-boss.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
