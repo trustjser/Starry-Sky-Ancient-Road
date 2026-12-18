@@ -1,4 +1,8 @@
 import { initHazards, stepHazards } from './hazards.js'
+import {
+  DIFFICULTIES, HEAL_DURATION, NOVA_DURATION, NOVA_RADIUS, RELIC_DURATION,
+  isPickup, spawnRelics
+} from './arts.js'
 
 // The origin follows the rider. Objects approach along +Z.
 export const ROUTE = 3000
@@ -11,7 +15,7 @@ export const X_LIMIT = 6
 export const Y_LIMIT = 2.5
 export const SHIELD_DURATION = 3
 const RAY_RADIUS = 1.07
-export const cooldown = { shot: 0.26, shield: 9, dash: 5 }
+export const cooldown = { shot: 0.26, shield: 9, dash: 5, nova: 12, heal: 16 }
 export const stages = ['星空古路', '葬星渊', '北斗天门']
 export const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
 const chase = (current, target, rate, dt) => current + (target - current) * (1 - Math.exp(-rate * dt))
@@ -25,20 +29,24 @@ function impactDirection(rider, source) {
 }
 
 export class Voyage {
-  constructor(random = Math.random) {
+  constructor(random = Math.random, { difficulty = 'normal' } = {}) {
     this.random = random
+    this.difficulty = Object.hasOwn(DIFFICULTIES, difficulty) ? difficulty : 'normal'
+    this.rules = DIFFICULTIES[this.difficulty]
     this.phase = 'intro'
     this.t = this.elapsed = this.distance = this.stage = 0
     this.hp = 100
     this.x = this.y = this.vx = this.vy = this.speed = 0
     this.shield = this.dash = this.dragon = this.grace = 0
-    this.cd = { shot: 0, shield: 0, dash: 0 }
-    this.stats = { kills: 0, orbs: 0, rides: 0, dodges: 0 }
+    this.nova = this.heal = this.magnet = this.power = 0
+    this.cd = Object.fromEntries(Object.keys(cooldown).map(skill => [skill, 0]))
+    this.stats = { kills: 0, orbs: 0, rides: 0, dodges: 0, relics: 0 }
     this.objects = []
     this.rays = []
     this.events = []
     this.nextEnemy = 42
     this.nextOrb = 104
+    this.nextCache = 0
     this.nextRay = 248
     this.nextDragon = 552
     this.serial = 0
@@ -67,7 +75,7 @@ export class Voyage {
       }
       return
     }
-    this.hp = Math.max(0, this.hp - amount)
+    this.hp = Math.max(0, this.hp - Math.round(amount * this.rules.damage))
     this.grace = 1.2
     this.emit('damage')
     if (this.hp === 0) {
@@ -85,14 +93,59 @@ export class Voyage {
       for (const o of this.objects) {
         if (o.hp > 0 && o.z >= -32 && o.z < 0 && (!target || o.z > target.z)) target = o
       }
-      this.add('shot', this.x + from, this.y + 0.4, -0.25, {target, side:Math.sign(from), dx:0, dy:0})
+      this.add('shot', this.x + from, this.y + 0.4, -0.25, {
+        target, side:Math.sign(from), dx:0, dy:0, damage:this.power > 0 ? 2 : 1
+      })
     } else if (skill === 'shield') {
       this.shield = SHIELD_DURATION
     } else if (skill === 'dash') {
       this.dash = 1.25
+    } else if (skill === 'nova') {
+      this.nova = NOVA_DURATION
+      for (const o of this.objects) {
+        if (o.dead || !(o.hp > 0 || o.type === 'fire')) continue
+        if (Math.hypot(o.x - this.x, o.y - this.y, o.z) > NOVA_RADIUS) continue
+        if (o.type === 'fire') o.dead = true
+        else this.destroy(o)
+      }
+      this.objects = this.objects.filter(o => !o.dead)
+    } else if (skill === 'heal') {
+      this.heal = HEAL_DURATION
+      this.restore(12)
     }
     this.cd[skill] = cooldown[skill]
     this.emit(skill)
+  }
+
+  restore(amount) {
+    this.hp = Math.min(100, this.hp + Math.round(amount * this.rules.recovery))
+  }
+
+  collect(type, item = this) {
+    if (this.phase !== 'flight' || !isPickup(type)) return
+    if (type === 'orb') {
+      this.stats.orbs++
+      this.restore(5)
+      for (const s in this.cd) this.cd[s] = Math.max(0, this.cd[s] - .5)
+    } else {
+      this.stats.relics++
+      if (type === 'elixir') this.restore(20)
+      else this[type] = RELIC_DURATION
+    }
+    this.emit(type, item).type = type
+  }
+
+  stepTimers(dt) {
+    const before = this.heal
+    for (const s of ['shield','dash','dragon','grace','nova','heal','magnet','power']) {
+      this[s] = Math.max(0, this[s] - dt)
+    }
+    if (before > 0) {
+      // Difference of remaining points gives the same integer healing at any frame rate.
+      const rate = 4 * this.rules.recovery
+      this.hp = Math.min(100, this.hp + Math.round(rate * before) - Math.round(rate * this.heal))
+    }
+    for (const s in this.cd) this.cd[s] = Math.max(0, this.cd[s] - dt)
   }
 
   launch() {
@@ -115,7 +168,7 @@ export class Voyage {
     this.dragon = RIDE
     this.stats.rides++
     this.objects.length = this.rays.length = 0
-    this.dash = this.shield = 0
+    this.dash = this.shield = this.nova = 0
     this.emit('dragon')
   }
 
@@ -126,6 +179,7 @@ export class Voyage {
       this.nextDragon += 880
       if (r() < 0.38) this.board()
     }
+    spawnRelics(this)
     // Don't accumulate a backlog of threats while the camera is away.
     if (this.revealing) {
       this.nextEnemy = Math.max(this.nextEnemy,d+15)
@@ -137,7 +191,7 @@ export class Voyage {
       const eye = d > 300 && r() < 0.45
       const x = (r() - 0.5) * 10, y = (r() - 0.5) * 4
       this.add(eye ? 'eye' : 'wyvern', x, y, -64, { hp: eye ? 4 : 3, homeX:x, homeY:y, side:x<0?-1:1 })
-      this.nextEnemy += 102 - 19 * this.stage + r() * 30
+      this.nextEnemy += (102 - 19 * this.stage + r() * 30) * this.rules.enemySpacing
     }
     if (d >= this.nextOrb) {
       const x = (r() - 0.5) * 9, y = (r() - 0.5) * 3.6
@@ -147,7 +201,7 @@ export class Voyage {
     }
     if (!this.hazard && d >= this.nextRay) {
       const axis = r() < 0.5 ? 'x' : 'y'
-      const warn = 2.2 - 0.22 * this.stage
+      const warn = 2.2 - 0.22 * this.stage + this.rules.warning
       this.rays.push({ axis, pos:this[axis], time:-warn })
       if (this.stage === 2 && r() > 0.5) {
         const other = axis === 'x' ? 'y' : 'x'
@@ -190,13 +244,15 @@ export class Voyage {
         const prevX=o.x,prevY=o.y
         o.x+=o.side*dt*22*Math.cos(Math.min(3.14,o.age*11))
         o.y+=dt*11*Math.sin(o.age*16+.65)
-        if (target && !target.dead && target.z < 1) {
+        // A change of exploration site can dismiss a guard mid-volley.
+        if (target && !target.dead && target.z < 1 && this.objects.includes(target)) {
           const fraction = Math.min(1, step / Math.max(0.01, o.z - target.z))
           o.x += (target.x - o.x) * fraction
           o.y += (target.y - o.y) * fraction
           if (o.z - step < target.z + 0.95) {
             o.dead = true
-            if (--target.hp === 0) this.destroy(target)
+            target.hp -= o.damage ?? 1
+            if (target.hp <= 0) this.destroy(target)
             else this.emit('hit', target)
           }
         }
@@ -206,14 +262,16 @@ export class Voyage {
         if (o.z < -92) o.dead = true
         continue
       }
-      if (o.type === 'orb') {
+      if (isPickup(o.type)) {
         o.z += this.speed * dt
+        if (this.magnet > 0 && Math.hypot(o.x-this.x, o.y-this.y, o.z) < 15) {
+          o.x = chase(o.x, this.x, 18, dt)
+          o.y = chase(o.y, this.y, 18, dt)
+          o.z = chase(o.z, 0, 7, dt)
+        }
         if (Math.hypot(o.x-this.x, o.y-this.y, o.z) < 1.85) {
           o.dead = true
-          this.stats.orbs++
-          this.hp = Math.min(100, this.hp + 5)
-          for (const s in this.cd) this.cd[s] = Math.max(0, this.cd[s]-0.5)
-          this.emit('orb', o)
+          this.collect(o.type, o)
         }
       } else if (o.type === 'fire') {
         o.z += (22 + this.speed * 0.42) * dt
@@ -287,8 +345,7 @@ export class Voyage {
     if (this.phase !== 'flight') return
     this.t += dt
     this.elapsed += dt
-    for (const s of ['shield','dash','dragon','grace']) this[s] = Math.max(0, this[s] - dt)
-    for (const s in this.cd) this.cd[s] = Math.max(0, this.cd[s] - dt)
+    this.stepTimers(dt)
     if (input.shot) this.cast('shot')
     const dx = this.revealing ? 0 : input.x || 0, dy = this.revealing ? 0 : input.y || 0
     this.vx = chase(this.vx, dx * 11, 13, dt)
@@ -309,6 +366,7 @@ export class Voyage {
       this.phase = 'win'
       this.objects.length = this.rays.length = 0
       this.speed = this.shield = this.dash = this.dragon = this.vx = this.vy = 0
+      this.nova = this.heal = this.magnet = this.power = 0
       this.hazard = null
       this.emit('win')
     }

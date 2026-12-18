@@ -154,6 +154,38 @@ test('the renderer can be reused through both encounters and hides after exit', 
   }
 })
 
+test('distant apparitions settle onto their damage radii before contact without changing the sky', () => {
+  const scene = new Scene()
+  const sky = { roll: {value: .16}, mixStage: {value: .42}, speed: {value: .51} }
+  const draw = createHazards(scene, sky)
+  const field = scene.children[0]
+  const snapshot = structuredClone(sky)
+  for (const distance of [1100,345]) {
+    const game = start(distance)
+    until(game, () => game.hazard.progress > .08)
+    draw(game)
+    const surface = field.children.find(mesh => mesh.visible)
+    const uniforms = surface.material.uniforms
+    assert.ok(surface.scale.x > 1 && field.position.z < -2)
+    assert.ok(surface.renderOrder > 0 && surface.renderOrder < 5)
+    assert.equal(surface.material.depthWrite,false)
+    assert.equal(uniforms.mixStage,sky.mixStage)
+    until(game, () => game.hp < 100)
+    draw(game)
+    assert.equal(surface.scale.x,1)
+    assert.equal(uniforms.opacity.value,1)
+    assert.equal(field.position.x,game.hazard.x)
+    assert.equal(field.position.y,game.hazard.y)
+    if (game.hazard.type === 'pulsar') {
+      assert.equal(uniforms.radius.value,game.hazard.radius)
+      assert.equal(uniforms.frontOpacity.value,1)
+    } else {
+      assert.equal(uniforms.horizon.value,1.48)
+    }
+  }
+  assert.deepEqual(sky,snapshot)
+})
+
 test('hazard warning and laser events carry hazard type and spatial x for differentiated spatial audio', () => {
   const pulsarGame = start(345)
   const pulsarWarn = pulsarGame.events.find(e => e.name === 'warning')
