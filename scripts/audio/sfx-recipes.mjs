@@ -784,6 +784,389 @@ async function sfxLoss() {
   return { ...applyFadeEdges(verb, 0.003, 0.12), bitrate: 88000, targetRmsDb: -13.0, peakDb: -1.0, softDrive: 1.15 }
 }
 
+// ── Boss Sentinel SFX Recipes (18 samples) ───────────────────────────────────
+
+const BRONZE_BELL_MODES = [
+  [0.50, 0.82, 1.3],
+  [1.00, 1.00, 1.6],
+  [1.006, 0.52, 1.65],
+  [1.19, 0.62, 2.2],
+  [1.50, 0.68, 2.7],
+  [2.01, 0.50, 3.4],
+  [2.76, 0.34, 4.6],
+  [4.04, 0.20, 6.2],
+]
+
+async function sfxBossSummon() {
+  const buf = createStereo(2.85)
+  const dls = await renderDls({
+    duration: 2.85,
+    sampleRate: SR,
+    reverbWet: 16,
+    tracks: [
+      { channel: 0, program: 14, volume: 1.45, pan: 0, reverb: 0.28 },
+      { channel: 1, program: 47, volume: 1.20, pan: -0.15, reverb: 0.16 },
+      { channel: 2, program: 60, volume: 1.15, pan: 0.12, reverb: 0.24 },
+      { channel: 3, program: 116, volume: 1.15, pan: 0, reverb: 0.12 },
+    ],
+    events: [
+      { time: 0.00, duration: 2.6, channel: 0, note: 50, velocity: 124 },
+      { time: 0.04, duration: 2.5, channel: 0, note: 62, velocity: 112 },
+      { time: 0.00, duration: 1.6, channel: 1, note: 38, velocity: 124 },
+      { time: 0.02, duration: 1.1, channel: 3, note: 45, velocity: 122 },
+      { time: 0.28, duration: 2.3, channel: 2, note: 50, velocity: 116 },
+      { time: 0.34, duration: 2.2, channel: 2, note: 57, velocity: 110 },
+      { time: 0.95, duration: 1.6, channel: 2, note: 51, velocity: 108 },
+    ],
+  }, 'sfx-boss-summon')
+  mixInto(buf, dls, 0.78)
+  addSubPunch(buf, 0.00, 1.55, 108, 32, 0.85, 2.2, 2.6, 0)
+  addModalPartials(buf, 0.01, 2.75, 0, 73.42, BRONZE_BELL_MODES, 0.42, 0.006)
+  addChainClank(buf, 0.24, -0.55, 760, 0.36, 901)
+  addChainClank(buf, 0.58, 0.52, 640, 0.38, 902)
+  addChainClank(buf, 1.02, -0.35, 820, 0.34, 903)
+  addChainClank(buf, 1.48, 0.30, 560, 0.42, 904)
+  addFilteredNoiseSweep(buf, 0.05, 2.20, 140, 1180, 1.0, -0.5, 0.5, 0.34, 905, 0.14, 1.4)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.28, decay: 0.82, preDelayMs: 22, dampHz: 6800 })
+  return { ...applyFadeEdges(verb, 0.003, 0.14), bitrate: 88000, targetRmsDb: -11.6, peakDb: -1.0, softDrive: 1.32 }
+}
+
+async function sfxBossAwaken() {
+  const buf = createStereo(1.25)
+  const dls = await renderDls({
+    duration: 1.25,
+    sampleRate: SR,
+    reverbWet: 12,
+    tracks: [
+      { channel: 0, program: 116, volume: 1.25, pan: 0, reverb: 0.10 },
+      { channel: 1, program: 61, volume: 1.10, pan: 0.08, reverb: 0.20 },
+    ],
+    events: [
+      { time: 0.00, duration: 0.85, channel: 0, note: 45, velocity: 126 },
+      { time: 0.06, duration: 0.95, channel: 1, note: 62, velocity: 114 },
+      { time: 0.06, duration: 0.95, channel: 1, note: 69, velocity: 110 },
+    ],
+  }, 'sfx-boss-awaken')
+  mixInto(buf, dls, 0.78)
+  addSubPunch(buf, 0.00, 0.65, 138, 38, 0.78, 2.0, 5.8, 0)
+  // Halberd unsheathe metallic draw ring
+  addModalPartials(buf, 0.02, 1.05, 0.12, 440, [
+    [1.0, 0.78, 4.2], [1.49, 0.64, 5.0], [2.37, 0.55, 6.2], [3.62, 0.40, 7.8], [5.14, 0.25, 9.5],
+  ], 0.30, 0.002)
+  addFilteredNoiseSweep(buf, 0.00, 0.55, 680, 4800, 1.6, -0.45, 0.45, 0.38, 911, 0.008, 4.8)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.22, decay: 0.72, preDelayMs: 16, dampHz: 8000 })
+  return { ...applyFadeEdges(verb, 0.002, 0.08), bitrate: 80000, targetRmsDb: -11.8, peakDb: -1.0, softDrive: 1.30 }
+}
+
+async function sfxBossIgnite() {
+  const buf = createStereo(1.95)
+  const dls = await renderDls({
+    duration: 1.95,
+    sampleRate: SR,
+    reverbWet: 14,
+    tracks: [
+      { channel: 0, program: 14, volume: 1.4, pan: -0.1, reverb: 0.24 },
+      { channel: 1, program: 61, volume: 1.25, pan: 0.1, reverb: 0.22 },
+      { channel: 2, program: 52, volume: 1.15, pan: 0, reverb: 0.26 },
+      { channel: 3, program: 116, volume: 1.25, pan: 0, reverb: 0.10 },
+    ],
+    events: [
+      { time: 0.00, duration: 1.8, channel: 0, note: 50, velocity: 126 },
+      { time: 0.00, duration: 1.0, channel: 3, note: 45, velocity: 126 },
+      { time: 0.16, duration: 1.65, channel: 1, note: 62, velocity: 120 },
+      { time: 0.16, duration: 1.65, channel: 1, note: 69, velocity: 118 },
+      { time: 0.16, duration: 1.65, channel: 1, note: 75, velocity: 114 },
+      { time: 0.22, duration: 1.6, channel: 2, note: 62, velocity: 118 },
+      { time: 0.22, duration: 1.6, channel: 2, note: 69, velocity: 116 },
+    ],
+  }, 'sfx-boss-ignite')
+  mixInto(buf, dls, 0.80)
+  // Molten furnace seal crack + roaring fire surge
+  addSubPunch(buf, 0.00, 1.25, 132, 30, 0.90, 2.5, 3.2, 0)
+  addModalPartials(buf, 0.00, 1.85, 0, 110, BRONZE_BELL_MODES, 0.36, 0.003)
+  addChainClank(buf, 0.02, -0.48, 1080, 0.44, 921)
+  addChainClank(buf, 0.10, 0.48, 1340, 0.40, 922)
+  addFilteredNoiseSweep(buf, 0.00, 1.65, 220, 3400, 1.1, -0.65, 0.65, 0.50, 923, 0.03, 1.8)
+  addFilteredNoiseSweep(buf, 0.18, 1.55, 2800, 240, 0.95, 0.55, -0.55, 0.38, 924, 0.05, 2.1)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.24, decay: 0.78, preDelayMs: 18, dampHz: 7800 })
+  return { ...applyFadeEdges(verb, 0.002, 0.10), bitrate: 88000, targetRmsDb: -11.2, peakDb: -1.0, softDrive: 1.42 }
+}
+
+async function sfxBossShatter() {
+  const buf = createStereo(2.45)
+  const dls = await renderDls({
+    duration: 2.45,
+    sampleRate: SR,
+    reverbWet: 18,
+    tracks: [
+      { channel: 0, program: 14, volume: 1.45, pan: 0, reverb: 0.30 },
+      { channel: 1, program: 47, volume: 1.20, pan: 0, reverb: 0.18 },
+    ],
+    events: [
+      { time: 0.00, duration: 2.3, channel: 0, note: 50, velocity: 126 },
+      { time: 0.00, duration: 2.3, channel: 0, note: 62, velocity: 118 },
+      { time: 0.00, duration: 1.6, channel: 1, note: 38, velocity: 126 },
+      { time: 0.32, duration: 1.4, channel: 1, note: 33, velocity: 112 },
+    ],
+  }, 'sfx-boss-shatter')
+  mixInto(buf, dls, 0.76)
+  // Core implosion -> colossal bronze collapse & cascading armor shards
+  addSubPunch(buf, 0.00, 1.45, 118, 26, 0.92, 2.4, 2.6, 0)
+  addModalPartials(buf, 0.02, 2.35, 0, 61.74, BRONZE_BELL_MODES, 0.40, 0.005)
+  const shards = [
+    [0.04, -0.68, 980, 1],
+    [0.14, 0.62, 1280, 2],
+    [0.27, -0.44, 740, 3],
+    [0.42, 0.50, 1520, 4],
+    [0.61, -0.32, 620, 5],
+    [0.86, 0.26, 860, 6],
+  ]
+  for (const [st, pan, f, idx] of shards) addChainClank(buf, st, pan, f, 0.42, 930 + idx)
+  addFilteredNoiseSweep(buf, 0.00, 1.95, 4200, 110, 0.9, -0.6, 0.6, 0.48, 939, 0.008, 1.8)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.30, decay: 0.84, preDelayMs: 24, dampHz: 6800 })
+  return { ...applyFadeEdges(verb, 0.002, 0.14), bitrate: 88000, targetRmsDb: -11.4, peakDb: -1.0, softDrive: 1.38 }
+}
+
+async function sfxBossWindSweep() {
+  const buf = createStereo(0.85)
+  // Horizontal halberd draw telegraph (mid-high D4 293.66Hz bronze tension -> dodge up/down)
+  addModalPartials(buf, 0.00, 0.78, 0, 293.66, [
+    [1.0, 0.82, 3.2], [1.49, 0.65, 3.8], [2.21, 0.48, 4.8], [3.34, 0.32, 6.2],
+  ], 0.34, 0.06)
+  addFilteredNoiseSweep(buf, 0.00, 0.80, 280, 2800, 1.6, -0.55, 0.55, 0.42, 941, 0.34, 1.8)
+  let ph = 0
+  addStereo(buf, 0.00, 0.78, 0, (t, u) => {
+    const f = 146.83 * (293.66 / 146.83) ** (u ** 1.15)
+    ph += (2 * Math.PI * f) / SR
+    const env = Math.min(1, u / 0.55) * Math.min(1, (1 - u) * 8)
+    return Math.tanh(Math.sin(ph) * 1.45) * env * 0.24
+  })
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.18, decay: 0.64, preDelayMs: 14, dampHz: 7800 })
+  return { ...applyFadeEdges(verb, 0.004, 0.05), bitrate: 80000, targetRmsDb: -12.6, peakDb: -1.0, softDrive: 1.20 }
+}
+
+async function sfxBossWindRing() {
+  const buf = createStereo(1.00)
+  // Astral Star-Ring constellation telegraph (bright D5 587.33Hz bells -> stay center)
+  const dls = await renderDls({
+    duration: 1.00,
+    sampleRate: SR,
+    reverbWet: 16,
+    tracks: [
+      { channel: 0, program: 14, volume: 1.35, pan: -0.22, reverb: 0.26 },
+      { channel: 1, program: 107, volume: 1.15, pan: 0.25, reverb: 0.24 },
+    ],
+    events: [
+      { time: 0.00, duration: 0.92, channel: 0, note: 74, velocity: 112 },
+      { time: 0.12, duration: 0.82, channel: 0, note: 81, velocity: 108 },
+      { time: 0.04, duration: 0.75, channel: 1, note: 74, velocity: 96 },
+      { time: 0.18, duration: 0.70, channel: 1, note: 81, velocity: 102 },
+      { time: 0.32, duration: 0.62, channel: 1, note: 86, velocity: 108 },
+    ],
+  }, 'sfx-boss-wind-ring')
+  mixInto(buf, dls, 0.82)
+  addModalPartials(buf, 0.02, 0.94, 0, 587.33, [
+    [1.0, 0.72, 2.8], [1.50, 0.60, 3.2], [2.00, 0.45, 4.0], [2.98, 0.28, 5.2],
+  ], 0.26, 0.04)
+  addFilteredNoiseSweep(buf, 0.00, 0.95, 900, 5800, 2.2, 0.45, -0.45, 0.28, 942, 0.35, 1.4)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.24, decay: 0.74, preDelayMs: 18, dampHz: 9000 })
+  return { ...applyFadeEdges(verb, 0.004, 0.06), bitrate: 80000, targetRmsDb: -12.6, peakDb: -1.0, softDrive: 1.15 }
+}
+
+async function sfxBossWindCleave() {
+  const buf = createStereo(1.05)
+  // Heavy overhead halberd hoist telegraph (deep D3 146.83Hz dread groan -> dodge left/right)
+  const dls = await renderDls({
+    duration: 1.05,
+    sampleRate: SR,
+    reverbWet: 12,
+    tracks: [
+      { channel: 0, program: 60, volume: 1.15, pan: 0, reverb: 0.20 },
+      { channel: 1, program: 47, volume: 1.10, pan: -0.1, reverb: 0.14 },
+    ],
+    events: [
+      { time: 0.00, duration: 0.95, channel: 0, note: 50, velocity: 112 },
+      { time: 0.00, duration: 0.95, channel: 0, note: 51, velocity: 98 },
+      { time: 0.04, duration: 0.65, channel: 1, note: 38, velocity: 108 },
+    ],
+  }, 'sfx-boss-wind-cleave')
+  mixInto(buf, dls, 0.72)
+  addModalPartials(buf, 0.00, 0.98, 0, 146.83, [
+    [0.50, 0.76, 2.0], [1.00, 0.90, 2.6], [1.46, 0.56, 3.6], [2.42, 0.34, 4.8],
+  ], 0.36, 0.08)
+  addFilteredNoiseSweep(buf, 0.00, 1.00, 120, 1450, 1.3, 0, 0, 0.42, 943, 0.48, 1.5)
+  addChainClank(buf, 0.10, -0.22, 540, 0.26, 944)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.22, decay: 0.72, preDelayMs: 18, dampHz: 6200 })
+  return { ...applyFadeEdges(verb, 0.004, 0.06), bitrate: 80000, targetRmsDb: -12.2, peakDb: -1.0, softDrive: 1.28 }
+}
+
+async function sfxBossRush() {
+  const buf = createStereo(0.50)
+  // Explosive stomp push-off + Doppler air compression rushing inward
+  addSubPunch(buf, 0.00, 0.26, 128, 38, 0.74, 2.1, 11.5, 0)
+  addFilteredNoiseSweep(buf, 0.00, 0.18, 1150, 160, 1.1, 0, 0, 0.42, 951, 0.005, 9.5)
+  addFilteredNoiseSweep(buf, 0.03, 0.45, 220, 2600, 1.25, -0.35, 0.35, 0.52, 952, 0.18, 2.4)
+  addChainClank(buf, 0.02, 0.12, 680, 0.26, 953)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.14, decay: 0.55, preDelayMs: 10, dampHz: 7600 })
+  return { ...applyFadeEdges(verb, 0.002, 0.04), bitrate: 80000, targetRmsDb: -12.0, peakDb: -1.0, softDrive: 1.32 }
+}
+
+async function sfxBossMeleeSweep() {
+  const buf = createStereo(0.52)
+  // Razor bronze halberd horizontal slash tearing air (runtime StereoPanner sweeps by ctx.side)
+  addFilteredNoiseSweep(buf, 0.00, 0.36, 2600, 280, 1.25, -0.25, 0.25, 0.58, 961, 0.012, 5.2)
+  addFilteredNoiseSweep(buf, 0.04, 0.42, 4200, 420, 1.55, 0.2, -0.2, 0.44, 962, 0.010, 4.6)
+  addSubPunch(buf, 0.02, 0.28, 165, 48, 0.52, 1.8, 10.0, 0)
+  // Singing bronze blade edge resonance
+  addModalPartials(buf, 0.01, 0.46, 0, 520, [
+    [1.0, 0.62, 7.5], [1.62, 0.55, 8.8], [2.74, 0.42, 11.0], [4.18, 0.28, 14.0],
+  ], 0.26, 0.004)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.16, decay: 0.60, preDelayMs: 12, dampHz: 8400 })
+  return { ...applyFadeEdges(verb, 0.002, 0.04), bitrate: 80000, targetRmsDb: -11.6, peakDb: -1.0, softDrive: 1.34 }
+}
+
+async function sfxBossMeleeCleave() {
+  const buf = createStereo(0.68)
+  // Titanic vertical guillotine halberd cleave with deep sub shockwave
+  addSubPunch(buf, 0.02, 0.56, 142, 30, 0.86, 2.3, 4.8, 0)
+  addFilteredNoiseSweep(buf, 0.00, 0.44, 3100, 160, 1.05, -0.35, 0.35, 0.62, 965, 0.016, 4.2)
+  addFilteredNoiseSweep(buf, 0.05, 0.56, 680, 82, 0.9, 0.35, -0.35, 0.54, 966, 0.014, 3.6)
+  addModalPartials(buf, 0.03, 0.58, 0, 220, [
+    [1.0, 0.72, 5.2], [1.48, 0.58, 6.4], [2.52, 0.42, 8.5], [3.84, 0.26, 11.0],
+  ], 0.30, 0.005)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.20, decay: 0.68, preDelayMs: 14, dampHz: 7200 })
+  return { ...applyFadeEdges(verb, 0.002, 0.05), bitrate: 80000, targetRmsDb: -11.4, peakDb: -1.0, softDrive: 1.38 }
+}
+
+async function sfxBossVolleySlash() {
+  const buf = createStereo(0.65)
+  // Fiery bronze blade-wave crescent discharge (runtime pitch shifts CLEAVE lower)
+  addSubPunch(buf, 0.00, 0.48, 156, 36, 0.76, 2.2, 6.0, 0)
+  addFilteredNoiseSweep(buf, 0.00, 0.48, 4400, 320, 1.2, -0.55, 0.55, 0.56, 971, 0.008, 4.0)
+  addFilteredNoiseSweep(buf, 0.06, 0.52, 2600, 180, 1.0, 0.55, -0.55, 0.44, 972, 0.010, 4.4)
+  addModalPartials(buf, 0.00, 0.56, 0, 330, [
+    [1.0, 0.68, 5.8], [1.56, 0.54, 7.2], [2.68, 0.40, 9.0], [4.12, 0.24, 12.0],
+  ], 0.28, 0.003)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.20, decay: 0.66, preDelayMs: 14, dampHz: 8200 })
+  return { ...applyFadeEdges(verb, 0.002, 0.05), bitrate: 80000, targetRmsDb: -11.6, peakDb: -1.0, softDrive: 1.36 }
+}
+
+async function sfxBossVolleyRing() {
+  const buf = createStereo(0.82)
+  // Star-ring celestial detonation + expanding astral blade ring
+  const dls = await renderDls({
+    duration: 0.82,
+    sampleRate: SR,
+    reverbWet: 16,
+    tracks: [{ channel: 0, program: 14, volume: 1.35, pan: 0, reverb: 0.26 }],
+    events: [
+      { time: 0.00, duration: 0.75, channel: 0, note: 62, velocity: 118 },
+      { time: 0.03, duration: 0.72, channel: 0, note: 74, velocity: 114 },
+    ],
+  }, 'sfx-boss-volley-ring')
+  mixInto(buf, dls, 0.75)
+  addSubPunch(buf, 0.00, 0.48, 132, 42, 0.70, 2.0, 6.2, 0)
+  addModalPartials(buf, 0.00, 0.76, 0, 493.88, [
+    [1.0, 0.76, 3.6], [1.50, 0.62, 4.2], [2.25, 0.48, 5.6], [3.52, 0.30, 7.5],
+  ], 0.30, 0.002)
+  addFilteredNoiseSweep(buf, 0.00, 0.68, 1100, 6200, 1.5, -0.65, 0.65, 0.42, 975, 0.014, 3.2)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.24, decay: 0.74, preDelayMs: 16, dampHz: 9200 })
+  return { ...applyFadeEdges(verb, 0.002, 0.06), bitrate: 80000, targetRmsDb: -11.8, peakDb: -1.0, softDrive: 1.28 }
+}
+
+async function sfxBossHit() {
+  const buf = createStereo(0.28)
+  // Crisp, short bronze armor plate impact (fast decay so rapid sword fire stays punchy)
+  addSubPunch(buf, 0.00, 0.14, 210, 68, 0.56, 1.8, 22, 0)
+  addModalPartials(buf, 0.00, 0.24, 0, 392, [
+    [1.0, 0.80, 15], [1.52, 0.68, 19], [2.68, 0.52, 24], [4.22, 0.32, 30],
+  ], 0.34, 0.001)
+  addFilteredNoiseSweep(buf, 0.00, 0.09, 5200, 900, 1.4, -0.2, 0.2, 0.42, 981, 0.001, 24)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.10, decay: 0.45, preDelayMs: 8, dampHz: 8400 })
+  return { ...applyFadeEdges(verb, 0.001, 0.025), bitrate: 80000, targetRmsDb: -12.2, peakDb: -1.0, softDrive: 1.32 }
+}
+
+async function sfxBossCrush() {
+  const buf = createStereo(0.58)
+  // Heavy 2x counter strike cracking bronze armor: sub slam + resonant bronze fracture + spark burst
+  addSubPunch(buf, 0.00, 0.44, 185, 34, 0.86, 2.4, 7.2, 0)
+  addModalPartials(buf, 0.00, 0.52, 0, 220, [
+    [1.0, 0.88, 5.4], [1.47, 0.72, 6.8], [2.61, 0.55, 8.8], [4.15, 0.38, 11.5], [5.82, 0.24, 15.0],
+  ], 0.38, 0.0015)
+  addChainClank(buf, 0.01, -0.28, 1120, 0.36, 984)
+  addFilteredNoiseSweep(buf, 0.00, 0.24, 6200, 480, 1.2, -0.4, 0.4, 0.52, 985, 0.001, 11.0)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.18, decay: 0.64, preDelayMs: 12, dampHz: 8400 })
+  return { ...applyFadeEdges(verb, 0.001, 0.045), bitrate: 80000, targetRmsDb: -11.4, peakDb: -1.0, softDrive: 1.40 }
+}
+
+async function sfxBossParry() {
+  const buf = createStereo(1.35)
+  // Signature Sekiro/Bronze-Bell Perfect Parry: brilliant steel-bronze clash + radiant D5/A5/D6 ring + shockwave
+  const dls = await renderDls({
+    duration: 1.35,
+    sampleRate: SR,
+    reverbWet: 16,
+    tracks: [{ channel: 0, program: 14, volume: 1.45, pan: 0, reverb: 0.28 }],
+    events: [
+      { time: 0.00, duration: 1.28, channel: 0, note: 74, velocity: 127 },
+      { time: 0.015, duration: 1.22, channel: 0, note: 81, velocity: 122 },
+      { time: 0.03, duration: 1.15, channel: 0, note: 86, velocity: 116 },
+    ],
+  }, 'sfx-boss-parry')
+  mixInto(buf, dls, 0.72)
+  // Razor-sharp metallic impact transient + radiant harmonic clang
+  addSubPunch(buf, 0.00, 0.52, 168, 34, 0.84, 2.3, 6.4, 0)
+  addModalPartials(buf, 0.00, 1.25, -0.18, 784, [
+    [1.0, 0.90, 2.6], [1.498, 0.78, 3.0], [2.002, 0.66, 3.8], [2.76, 0.48, 5.2], [4.02, 0.34, 7.2],
+  ], 0.38, 0.0008)
+  addModalPartials(buf, 0.025, 1.15, 0.22, 293.66, [
+    [1.0, 0.76, 2.2], [1.50, 0.62, 2.8], [2.00, 0.46, 3.5],
+  ], 0.32, 0.002)
+  addFilteredNoiseSweep(buf, 0.00, 0.22, 7400, 1100, 1.5, -0.5, 0.5, 0.56, 988, 0.001, 14)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.26, decay: 0.78, preDelayMs: 16, dampHz: 9600 })
+  return { ...applyFadeEdges(verb, 0.001, 0.09), bitrate: 88000, targetRmsDb: -11.2, peakDb: -1.0, softDrive: 1.36 }
+}
+
+async function sfxBossEvade() {
+  const buf = createStereo(0.68)
+  // Perfect Dash Evade: time-dilation phase swoosh + translucent jade/star chime signaling 2x counter
+  addFilteredNoiseSweep(buf, 0.00, 0.36, 3200, 190, 1.3, -0.6, 0.6, 0.48, 991, 0.008, 5.8)
+  addSubPunch(buf, 0.00, 0.28, 178, 62, 0.52, 1.5, 9.5, 0)
+  // Jade twin-chime shimmer (A5 -> D6)
+  addModalPartials(buf, 0.04, 0.58, -0.22, 880, [
+    [1.0, 0.82, 4.2], [2.0, 0.42, 6.0], [3.0, 0.20, 8.2],
+  ], 0.24, 0.004)
+  addModalPartials(buf, 0.11, 0.54, 0.24, 1174.66, [
+    [1.0, 0.85, 3.8], [2.0, 0.40, 5.5], [3.0, 0.18, 7.6],
+  ], 0.26, 0.004)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.22, decay: 0.70, preDelayMs: 14, dampHz: 9400 })
+  return { ...applyFadeEdges(verb, 0.002, 0.06), bitrate: 80000, targetRmsDb: -12.4, peakDb: -1.0, softDrive: 1.18 }
+}
+
+async function sfxBossMeleeHit() {
+  const buf = createStereo(0.58)
+  // Brutal heavy bronze blunt impact layered beneath sfx-damage
+  addSubPunch(buf, 0.00, 0.50, 112, 28, 0.90, 2.4, 4.6, 0)
+  addFilteredNoiseSweep(buf, 0.01, 0.26, 1100, 130, 0.95, -0.3, 0.3, 0.52, 994, 0.002, 9.0)
+  addModalPartials(buf, 0.00, 0.38, 0, 110, [
+    [1.0, 0.80, 7.2], [1.43, 0.58, 9.5], [2.18, 0.35, 13.0],
+  ], 0.32, 0.002)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.16, decay: 0.58, preDelayMs: 12, dampHz: 5200 })
+  return { ...applyFadeEdges(verb, 0.001, 0.04), bitrate: 80000, targetRmsDb: -11.4, peakDb: -1.0, softDrive: 1.42 }
+}
+
+async function sfxBossMeleeBlock() {
+  const buf = createStereo(0.48)
+  // Dull, heavy bronze-on-bronze skid & pressure thud (clearly distinct from radiant sfx-boss-parry)
+  addSubPunch(buf, 0.00, 0.28, 135, 48, 0.66, 2.0, 9.5, 0)
+  addModalPartials(buf, 0.00, 0.42, 0, 146.83, [
+    [1.0, 0.82, 6.2], [1.38, 0.65, 7.8], [2.14, 0.44, 10.2], [3.11, 0.24, 14.0],
+  ], 0.34, 0.002)
+  addFilteredNoiseSweep(buf, 0.00, 0.22, 1650, 320, 1.15, -0.25, 0.25, 0.48, 997, 0.002, 10.5)
+  const verb = applyReverb(buf.L, buf.R, { wet: 0.16, decay: 0.58, preDelayMs: 12, dampHz: 6000 })
+  return { ...applyFadeEdges(verb, 0.001, 0.04), bitrate: 80000, targetRmsDb: -12.0, peakDb: -1.0, softDrive: 1.32 }
+}
+
 // ── Exports ──────────────────────────────────────────────────────────────────
 
 export const SFX_RECIPES = {
@@ -811,6 +1194,24 @@ export const SFX_RECIPES = {
   'sfx-land': sfxLand,
   'sfx-dawn': sfxDawn,
   'sfx-loss': sfxLoss,
+  'sfx-boss-summon': sfxBossSummon,
+  'sfx-boss-awaken': sfxBossAwaken,
+  'sfx-boss-ignite': sfxBossIgnite,
+  'sfx-boss-shatter': sfxBossShatter,
+  'sfx-boss-wind-sweep': sfxBossWindSweep,
+  'sfx-boss-wind-ring': sfxBossWindRing,
+  'sfx-boss-wind-cleave': sfxBossWindCleave,
+  'sfx-boss-rush': sfxBossRush,
+  'sfx-boss-melee-sweep': sfxBossMeleeSweep,
+  'sfx-boss-melee-cleave': sfxBossMeleeCleave,
+  'sfx-boss-volley-slash': sfxBossVolleySlash,
+  'sfx-boss-volley-ring': sfxBossVolleyRing,
+  'sfx-boss-hit': sfxBossHit,
+  'sfx-boss-crush': sfxBossCrush,
+  'sfx-boss-parry': sfxBossParry,
+  'sfx-boss-evade': sfxBossEvade,
+  'sfx-boss-melee-hit': sfxBossMeleeHit,
+  'sfx-boss-melee-block': sfxBossMeleeBlock,
 }
 
 export async function buildSfxSample(key) {
