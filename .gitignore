@@ -4,3 +4,5 @@ dist/
 *.log
 .worktrees/
 .superpowers/
+art-src/
+__pycache__/

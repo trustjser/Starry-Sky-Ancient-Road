@@ -33,7 +33,19 @@ for (const file of expectedAudio) {
   assert.ok(actualBytes.equals(expectedBytes), 'Embedded audio mismatch for ' + file)
 }
 
-const documentOnly=html.replace(script[0],'').replace(style[0],'').replace(audioMatch[0],'')
+const modelMatch = html.match(/<script id="offline-models" type="application\/json">([\s\S]*?)<\/script>/)
+assert.ok(modelMatch, 'Embedded offline models bundle is missing')
+const embeddedModels = JSON.parse(modelMatch[1])
+const diskModels = (await readdir(resolve(dir, 'models'))).filter(f => f.endsWith('.glb')).sort()
+assert.ok(diskModels.includes('boss-sentinel.glb'), 'Missing boss-sentinel.glb in dist/models')
+assert.deepEqual(Object.keys(embeddedModels).sort(), diskModels, 'Embedded models keys do not match dist/models')
+for (const file of diskModels) {
+  const expectedBytes = await readFile(resolve(dir, 'models', file))
+  const actualBytes = Buffer.from(embeddedModels[file], 'base64')
+  assert.ok(actualBytes.equals(expectedBytes), 'Embedded model mismatch for ' + file)
+}
+
+const documentOnly=html.replace(script[0],'').replace(style[0],'').replace(audioMatch[0],'').replace(modelMatch[0],'')
 for(const [,url] of documentOnly.matchAll(/(?:src|href)="([^"]+)"/g)){
   assert.ok(url.startsWith('data:')||url.startsWith('#'),'External reference '+url.slice(0,90))
 }
@@ -68,4 +80,7 @@ assert.equal(swSyntax.status, 0, swSyntax.stderr)
 for (const art of expectedArt) {
   assert.ok(swSource.includes('./art/' + art), 'Service Worker missing precached art: ' + art)
 }
-console.log('Verified embedded game module, styles, '+actual.length+' images, '+expectedAudio.length+' audio files, PWA manifest/SW, and local-only asset references.')
+for (const file of diskModels) {
+  assert.ok(swSource.includes('./models/' + file), 'Service Worker missing precached model: ' + file)
+}
+console.log('Verified embedded game module, styles, '+actual.length+' images, '+expectedAudio.length+' audio files, '+diskModels.length+' model files, PWA manifest/SW, and local-only asset references.')
