@@ -116,6 +116,67 @@ test('resolveTrack maps all 9 BGM tracks and arrival handoff accurately', () => 
   assert.deepEqual(resolveTrack({ phase: 'loss' }), { key: 'bgm-loss', loop: true })
 })
 
+test('resolveTrack handles boss phase 1, phase 2 rage, fall silence, and priority over stage music', () => {
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'rise', rage: false } }),
+    { key: 'bgm-boss', loop: true }
+  )
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'fight', rage: false } }),
+    { key: 'bgm-boss', loop: true }
+  )
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'ignite', rage: true } }),
+    { key: 'bgm-boss-rage', loop: true }
+  )
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'fight', rage: true } }),
+    { key: 'bgm-boss-rage', loop: true }
+  )
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'fall', rage: true } }),
+    { key: null, loop: false }
+  )
+  // Loss/win still override boss state
+  assert.deepEqual(
+    resolveTrack({ phase: 'loss', stage: 2, boss: { state: 'fight', rage: true } }),
+    { key: 'bgm-loss', loop: true }
+  )
+})
+
+test('MusicDirector transitions smoothly across bgm-gate -> bgm-boss -> bgm-boss-rage -> fall silence -> bgm-gate', async () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  const fakeDoc = { getElementById: () => ({ textContent: JSON.stringify(bundle) }) }
+  const assets = new AssetBank(ctx, { document: fakeDoc })
+  await assets.preload()
+
+  const music = new MusicDirector(ctx, assets, mixer)
+  music.sync({ phase: 'flight', stage: 2, boss: null, paused: false })
+  assert.equal(music.currentKey, 'bgm-gate')
+
+  music.sync({ phase: 'flight', stage: 2, boss: { state: 'rise', rage: false }, paused: false })
+  assert.equal(music.currentKey, 'bgm-boss')
+  assert.equal(music.active?.src.buffer.tag, 'bgm-boss.m4a')
+
+  music.sync({ phase: 'flight', stage: 2, boss: { state: 'ignite', rage: true }, paused: false })
+  assert.equal(music.currentKey, 'bgm-boss-rage')
+  assert.equal(music.active?.src.buffer.tag, 'bgm-boss-rage.m4a')
+
+  const rageSrc = music.active.src
+  music.sync({ phase: 'flight', stage: 2, boss: { state: 'fall', rage: true }, paused: false })
+  assert.equal(music.currentKey, null)
+  assert.equal(music.active, null)
+  assert.ok(rageSrc.stopped > ctx.currentTime, 'expected bgm-boss-rage to fade out on boss fall')
+
+  music.sync({ phase: 'flight', stage: 2, boss: null, paused: false })
+  assert.equal(music.currentKey, 'bgm-gate')
+  assert.equal(music.active?.src.buffer.tag, 'bgm-gate.m4a')
+
+  music.dispose()
+})
+
 test('MusicDirector syncs intro/arrival offsets, handles skipArrival/replayArrival, and preserves playback on pause', async () => {
   const ctx = new MockAudioContext()
   const mixer = new AudioMixer(ctx)
