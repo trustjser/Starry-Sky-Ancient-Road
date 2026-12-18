@@ -1,7 +1,7 @@
 import math
 import bpy
 import bmesh
-from mathutils import Vector, Euler
+from mathutils import Vector, Euler, Matrix
 
 MATERIAL_SPECS = {
     "BossBronzeDark": {
@@ -233,3 +233,209 @@ def add_ruin_shard(
         closed_ring=True,
         bevel_width=0.012,
     )
+
+
+def finish_bmesh(
+    name,
+    bm,
+    mat,
+    parent=None,
+    location=(0.0, 0.0, 0.0),
+    rotation=(0.0, 0.0, 0.0),
+    bevel_width=0.0,
+    angle_deg=32.0,
+    bevel_segments=1,
+):
+    """Recalculate normals, bevel only sharp architectural creases, and emit a Blender mesh."""
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if bevel_width > 0.0 and len(bm.edges) > 0:
+        thresh = math.radians(angle_deg)
+        sharp_edges = [
+            e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > thresh
+        ]
+        if sharp_edges:
+            bmesh.ops.bevel(
+                bm,
+                geom=sharp_edges,
+                offset=bevel_width,
+                segments=bevel_segments,
+                profile=0.5,
+                affect="EDGES",
+                clamp_overlap=True,
+            )
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return mesh_from_bmesh(
+        name,
+        bm,
+        mat,
+        parent=parent,
+        location=location,
+        rotation=rotation,
+        bevel_width=0.0,
+    )
+
+
+def append_loft(bm, sections, cap_ends=True, closed_ring=True, xform=None, closed_loop=False):
+    """Append a lofted multi-station surface into an existing bmesh (welding rings[-1] -> rings[0] when closed_loop=True)."""
+    rings = []
+    for ring_pts in sections:
+        ring = []
+        for p in ring_pts:
+            v = Vector(p)
+            if xform is not None:
+                v = xform @ v
+            ring.append(bm.verts.new(v))
+        rings.append(ring)
+
+    n_rings = len(rings)
+    n_pts = len(rings[0])
+    ring_steps = n_rings if closed_loop else n_rings - 1
+    for r in range(ring_steps):
+        a = rings[r]
+        b = rings[(r + 1) % n_rings]
+        limit = n_pts if closed_ring else n_pts - 1
+        for i in range(limit):
+            j = (i + 1) % n_pts
+            try:
+                bm.faces.new((a[i], a[j], b[j], b[i]))
+            except ValueError:
+                pass
+
+    if cap_ends and not closed_loop and closed_ring and n_pts >= 3:
+        try:
+            bm.faces.new(list(reversed(rings[0])))
+        except ValueError:
+            pass
+        try:
+            bm.faces.new(rings[-1])
+        except ValueError:
+            pass
+    return rings
+
+
+def append_box(bm, size, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0), taper=(1.0, 1.0)):
+    """Append a tapered box plate into an existing bmesh."""
+    sx, sy, sz = size[0] * 0.5, size[1] * 0.5, size[2] * 0.5
+    tx, ty = taper
+    bot = [(-sx, -sy, -sz), (sx, -sy, -sz), (sx, sy, -sz), (-sx, sy, -sz)]
+    top = [
+        (-sx * tx, -sy * ty, sz),
+        (sx * tx, -sy * ty, sz),
+        (sx * tx, sy * ty, sz),
+        (-sx * tx, sy * ty, sz),
+    ]
+    xform = Matrix.Translation(Vector(location)) @ Euler(rotation, "XYZ").to_matrix().to_4x4()
+    append_loft(bm, [bot, top], cap_ends=True, closed_ring=True, xform=xform)
+
+
+def append_tube_curve(bm, points, radii, sides=8, cap_ends=True, xform=None, closed_loop=False):
+    """Loft a smooth parallel-transport faceted tube along a 3D point curve into an existing bmesh."""
+    pts = [Vector(p) for p in points]
+    n = len(pts)
+    tangents = []
+    for i in range(n):
+        if closed_loop:
+            t = pts[(i + 1) % n] - pts[(i - 1) % n]
+        elif i == 0:
+            t = pts[1] - pts[0]
+        elif i == n - 1:
+            t = pts[-1] - pts[-2]
+        else:
+            t = pts[i + 1] - pts[i - 1]
+        if t.length < 1e-6:
+            t = Vector((0.0, 0.0, 1.0))
+        else:
+            t.normalize()
+        tangents.append(t)
+
+    t0 = tangents[0]
+    ref = Vector((0.0, 0.0, 1.0)) if abs(t0.z) < 0.9 else Vector((1.0, 0.0, 0.0))
+    normal = t0.cross(ref).normalized()
+    binormal = t0.cross(normal).normalized()
+
+    sections = []
+    for i in range(n):
+        if i > 0:
+            rot_q = tangents[i - 1].rotation_difference(tangents[i])
+            normal = (rot_q @ normal).normalized()
+            binormal = tangents[i].cross(normal).normalized()
+
+        rad = radii[i]
+        rx, ry = rad if isinstance(rad, (tuple, list)) else (rad, rad)
+        ring = []
+        for k in range(sides):
+            a = (2.0 * math.pi * k) / sides
+            p = pts[i] + normal * (rx * math.cos(a)) + binormal * (ry * math.sin(a))
+            ring.append(p)
+        sections.append(ring)
+
+    append_loft(
+        bm,
+        sections,
+        cap_ends=cap_ends and not closed_loop,
+        closed_ring=True,
+        xform=xform,
+        closed_loop=closed_loop,
+    )
+
+
+def append_blade_arc(bm, inner_pts, outer_pts, thicknesses, xform=None, mid_bias=0.36):
+    """Loft a 6-sided diamond/beveled blade profile between curved inner spine and outer cutting edge."""
+    n = len(inner_pts)
+    sections = []
+    for i in range(n):
+        p_in = Vector(inner_pts[i])
+        p_out = Vector(outer_pts[i])
+        chord = p_out - p_in
+        if i == 0:
+            tan = (Vector(inner_pts[1]) + Vector(outer_pts[1]) - p_in - p_out) * 0.5
+        elif i == n - 1:
+            tan = (p_in + p_out - Vector(inner_pts[-2]) - Vector(outer_pts[-2])) * 0.5
+        else:
+            tan = (
+                Vector(inner_pts[i + 1])
+                + Vector(outer_pts[i + 1])
+                - Vector(inner_pts[i - 1])
+                - Vector(outer_pts[i - 1])
+            ) * 0.5
+        side_n = chord.cross(tan)
+        if side_n.length < 1e-6:
+            side_n = Vector((0.0, 1.0, 0.0))
+        else:
+            side_n.normalize()
+
+        t = thicknesses[i]
+        p_mid = p_in.lerp(p_out, mid_bias)
+        sections.append([
+            p_in + side_n * (t * 0.45),
+            p_mid + side_n * t,
+            p_out + side_n * (t * 0.14),
+            p_out - side_n * (t * 0.14),
+            p_mid - side_n * t,
+            p_in - side_n * (t * 0.45),
+        ])
+    append_loft(bm, sections, cap_ends=True, closed_ring=True, xform=xform)
+
+
+def append_ruin_shard(bm, radius, height, sides, seed, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0)):
+    """Append a jagged floating ancient basalt/bronze monolith shard into an existing bmesh."""
+    def jitter(i, k):
+        return 0.78 + 0.34 * (0.5 + 0.5 * math.sin(seed * 17.3 + i * 2.7 + k * 4.1))
+
+    levels = [
+        (-height * 0.50, 0.08),
+        (-height * 0.20, 0.80),
+        (height * 0.18, 1.00),
+        (height * 0.50, 0.16),
+    ]
+    sections = []
+    for k, (z, scale) in enumerate(levels):
+        ring = []
+        for i in range(sides):
+            ang = (2.0 * math.pi * i) / sides + 0.08 * math.sin(seed + k)
+            r = radius * scale * jitter(i, k)
+            ring.append((r * math.cos(ang), r * math.sin(ang), z))
+        sections.append(ring)
+
+    xform = Matrix.Translation(Vector(location)) @ Euler(rotation, "XYZ").to_matrix().to_4x4()
+    append_loft(bm, sections, cap_ends=True, closed_ring=True, xform=xform)
