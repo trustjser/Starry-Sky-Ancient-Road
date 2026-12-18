@@ -29,8 +29,9 @@ export class AmbienceEngine {
     const now = ctx.currentTime
 
     // 1. Continuous flight wind
+    const pinkNoise = createPinkNoise(ctx)
     const windSrc = ctx.createBufferSource()
-    windSrc.buffer = createPinkNoise(ctx)
+    windSrc.buffer = pinkNoise
     windSrc.loop = true
     this.windFilter = ctx.createBiquadFilter()
     this.windFilter.type = 'bandpass'
@@ -87,6 +88,39 @@ export class AmbienceEngine {
       osc.start(now)
       this._sources.push(osc)
     }
+
+    // 5. Boss Sentinel bronze furnace & pressure layer
+    this.bossOsc1 = ctx.createOscillator()
+    this.bossOsc2 = ctx.createOscillator()
+    this.bossOsc1.type = 'sawtooth'
+    this.bossOsc2.type = 'triangle'
+    this.bossOsc1.frequency.value = 36.71 // D1
+    this.bossOsc2.frequency.value = 55.0 // A1
+    this.bossFilter = ctx.createBiquadFilter()
+    this.bossFilter.type = 'lowpass'
+    this.bossFilter.frequency.value = 115
+    this.bossFilter.Q.value = 1.6
+    this.bossGain = ctx.createGain()
+    this.bossGain.gain.value = 0
+    this.bossOsc1.connect(this.bossFilter)
+    this.bossOsc2.connect(this.bossFilter)
+    this.bossFilter.connect(this.bossGain).connect(mixer.ambienceInput)
+    this.bossOsc1.start(now)
+    this.bossOsc2.start(now)
+    this._sources.push(this.bossOsc1, this.bossOsc2)
+
+    const bossNoiseSrc = ctx.createBufferSource()
+    bossNoiseSrc.buffer = pinkNoise
+    bossNoiseSrc.loop = true
+    this.bossNoiseFilter = ctx.createBiquadFilter()
+    this.bossNoiseFilter.type = 'bandpass'
+    this.bossNoiseFilter.frequency.value = 260
+    this.bossNoiseFilter.Q.value = 2.6
+    this.bossNoiseGain = ctx.createGain()
+    this.bossNoiseGain.gain.value = 0
+    bossNoiseSrc.connect(this.bossNoiseFilter).connect(this.bossNoiseGain).connect(mixer.ambienceInput)
+    bossNoiseSrc.start(now)
+    this._sources.push(bossNoiseSrc)
   }
 
   _heartbeat(now, intensity) {
@@ -115,11 +149,17 @@ export class AmbienceEngine {
 
     // 1. Flight wind
     if (flying) {
-      const norm = clamp(((state.speed || 26) - 24) / 45, 0, 1)
-      const windLevel = 0.055 + norm * 0.12 + (state.dash > 0 ? 0.08 : 0) + (state.dragon > 0 ? 0.06 : 0)
-      const freq = 320 + norm * 1050 + (state.dash > 0 ? 380 : 0)
-      this.windGain.gain.setTargetAtTime(windLevel, now, 0.08)
-      this.windFilter.frequency.setTargetAtTime(freq, now, 0.08)
+      if (state.boss && (state.speed || 0) < 1) {
+        const dashBoost = state.dash > 0 ? 0.06 : 0
+        this.windGain.gain.setTargetAtTime(0.024 + dashBoost, now, 0.10)
+        this.windFilter.frequency.setTargetAtTime(280 + (state.dash > 0 ? 420 : 0), now, 0.10)
+      } else {
+        const norm = clamp(((state.speed || 26) - 24) / 45, 0, 1)
+        const windLevel = 0.055 + norm * 0.12 + (state.dash > 0 ? 0.08 : 0) + (state.dragon > 0 ? 0.06 : 0)
+        const freq = 320 + norm * 1050 + (state.dash > 0 ? 380 : 0)
+        this.windGain.gain.setTargetAtTime(windLevel, now, 0.08)
+        this.windFilter.frequency.setTargetAtTime(freq, now, 0.08)
+      }
     } else {
       this.windGain.gain.setTargetAtTime(0, now, 0.12)
     }
@@ -168,6 +208,28 @@ export class AmbienceEngine {
         this._heartbeat(now, 0.55 + urgency * 0.55)
         this.nextBeatAt = now + interval
       }
+    }
+
+    // 6. Boss Sentinel furnace & proximity pressure
+    const b = flying ? state.boss : null
+    if (b && b.state !== 'fall') {
+      const rage = b.rage || b.state === 'ignite'
+      const counter = (b.stagger || 0) > 0 || (b.perfect || 0) > 0
+      const prox = clamp(((b.z ?? -22) + 22) / 18, 0, 1)
+      const charge = clamp(b.charge || 0, 0, 1)
+      const focusScale = counter ? 0.25 : 1
+      const subGain = ((rage ? 0.12 : 0.08) + prox * 0.075 + charge * 0.03) * focusScale
+      const cutoff = counter ? 75 : (rage ? 155 : 115) + prox * 85 + charge * 45
+      const noiseGain = ((rage ? 0.065 : 0.032) + prox * 0.055 + charge * 0.025) * focusScale
+      const noiseFreq = (rage ? 340 : 250) + prox * 440 + charge * 180
+      this.bossOsc2.frequency.setTargetAtTime(rage ? 55.55 : 55.0, now, 0.12)
+      this.bossFilter.frequency.setTargetAtTime(cutoff, now, 0.08)
+      this.bossGain.gain.setTargetAtTime(subGain, now, 0.08)
+      this.bossNoiseFilter.frequency.setTargetAtTime(noiseFreq, now, 0.08)
+      this.bossNoiseGain.gain.setTargetAtTime(noiseGain, now, 0.08)
+    } else {
+      this.bossGain.gain.setTargetAtTime(0, now, 0.14)
+      this.bossNoiseGain.gain.setTargetAtTime(0, now, 0.14)
     }
   }
 

@@ -1,4 +1,4 @@
-import { AssetBank } from './audio/assets.js'
+import { AssetBank, BOSS_ASSET_KEYS } from './audio/assets.js'
 import { AudioMixer } from './audio/mixer.js'
 import { MusicDirector } from './audio/music.js'
 import { SfxEngine } from './audio/sfx.js'
@@ -10,6 +10,7 @@ export class Soundscape {
   music = 0.65
   effects = 0.8
   mood = 'menu'
+  _bossAssetsEnsured = false
   state = {
     mood: 'menu',
     phase: 'menu',
@@ -20,6 +21,7 @@ export class Soundscape {
     dragon: 0,
     hp: 100,
     hazard: null,
+    boss: null,
     paused: false,
     hidden: false,
     t: 0,
@@ -83,10 +85,15 @@ export class Soundscape {
   _applyState() {
     if (!this.ctx || !this.mixer) return
     const s = this.state
+    if (s.boss && !this._bossAssetsEnsured) {
+      this._bossAssetsEnsured = true
+      this.assets?.ensureMany?.(BOSS_ASSET_KEYS, key => this.musicDir?.onAssetReady(key))
+    }
     this.mixer.setVolume(this.music, this.effects, s.paused, s.hidden)
     const lowHp = s.phase === 'flight' && !s.paused && s.hp > 0 && s.hp < 35
-    const cutoff = s.paused ? 550 : lowHp ? 1800 : 20000
-    this.mixer.setFilterTarget(cutoff, s.paused ? 0.14 : 0.22)
+    const counterFocus = s.phase === 'flight' && !s.paused && Boolean(s.boss && ((s.boss.stagger || 0) > 0 || (s.boss.perfect || 0) > 0))
+    const cutoff = s.paused ? 550 : lowHp ? 1800 : counterFocus ? 2600 : 20000
+    this.mixer.setFilterTarget(cutoff, s.paused ? 0.14 : counterFocus ? 0.08 : 0.22)
     if (this.ctx.state === 'running') {
       this.musicDir.sync(s)
       this.ambience.sync(s)
@@ -108,6 +115,7 @@ export class Soundscape {
     this.assets?.dispose()
     this.mixer?.dispose()
     this.ctx.close().catch(() => {})
+    this._bossAssetsEnsured = false
     this.ctx = this.mixer = this.assets = this.musicDir = this.sfx = this.ambience = null
   }
 }

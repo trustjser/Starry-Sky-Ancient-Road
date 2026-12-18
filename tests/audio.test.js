@@ -721,3 +721,95 @@ test('SfxEngine falls back to bronze sentinel synthesis when boss buffers are no
   }
   sfx.dispose()
 })
+
+test('AmbienceEngine modulates bronze boss furnace drone by rage, proximity, stagger vacuum, and silences on fall', () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const amb = new AmbienceEngine(ctx, mixer)
+  const baseNodes = ctx.nodes.length
+
+  // Phase 1 distant boss
+  amb.sync({
+    phase: 'flight', speed: 0, hp: 100, dash: 0, shield: 0, dragon: 0,
+    paused: false, hidden: false,
+    boss: { state: 'fight', rage: false, charge: 0, z: -22, stagger: 0, perfect: 0 },
+  })
+  const p1Gain = amb.bossGain.gain.value
+  const p1Cutoff = amb.bossFilter.frequency.value
+  assert.ok(p1Gain > 0.05, `expected active boss furnace gain, got ${p1Gain}`)
+  // Arena idle wind is subdued compared to normal flight
+  assert.ok(amb.windGain.gain.value < 0.04)
+
+  // Phase 2 rage + close melee proximity swells gain & opens filter
+  ctx.advance(0.05)
+  amb.sync({
+    phase: 'flight', speed: 0, hp: 100, dash: 0, shield: 0, dragon: 0,
+    paused: false, hidden: false,
+    boss: { state: 'fight', rage: true, charge: 0.9, z: -6, stagger: 0, perfect: 0 },
+  })
+  assert.ok(amb.bossGain.gain.value > p1Gain)
+  assert.ok(amb.bossFilter.frequency.value > p1Cutoff + 50)
+  assert.ok(amb.bossNoiseGain.gain.value > 0.06)
+
+  // Stagger creates dramatic acoustic vacuum
+  ctx.advance(0.05)
+  amb.sync({
+    phase: 'flight', speed: 0, hp: 100, dash: 0, shield: 0, dragon: 0,
+    paused: false, hidden: false,
+    boss: { state: 'fight', rage: true, charge: 0, z: -15, stagger: 1.5, perfect: 0 },
+  })
+  assert.ok(amb.bossGain.gain.value < p1Gain * 0.5)
+
+  // Fall silences furnace completely, with zero per-frame node allocations
+  ctx.advance(0.05)
+  amb.sync({
+    phase: 'flight', speed: 0, hp: 100, dash: 0, shield: 0, dragon: 0,
+    paused: false, hidden: false,
+    boss: { state: 'fall', rage: true, charge: 0, z: -22, stagger: 0, perfect: 0 },
+  })
+  assert.equal(amb.bossGain.gain.value, 0)
+  assert.equal(amb.bossNoiseGain.gain.value, 0)
+  assert.equal(ctx.nodes.length, baseNodes, 'expected zero per-frame allocations in AmbienceEngine.sync')
+
+  amb.dispose()
+  mixer.dispose()
+})
+
+test('Soundscape triggers eager boss asset decoding and counter-window focus filter', async () => {
+  const prevAudio = globalThis.AudioContext
+  const prevDoc = globalThis.document
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  globalThis.AudioContext = MockAudioContext
+  globalThis.document = { getElementById: id => id === 'offline-audio' ? { textContent: JSON.stringify(bundle) } : null }
+
+  try {
+    const sound = new Soundscape()
+    sound.unlock()
+    let ensuredKeys = null
+    const origEnsureMany = sound.assets.ensureMany.bind(sound.assets)
+    sound.assets.ensureMany = (keys, cb) => {
+      ensuredKeys = keys
+      return origEnsureMany(keys, cb)
+    }
+
+    sound.sync({
+      phase: 'flight', stage: 2, hp: 85, paused: false, hidden: false,
+      boss: { state: 'fight', rage: false, stagger: 1.2, perfect: 0, charge: 0, z: -18 },
+    })
+    assert.deepEqual(ensuredKeys, BOSS_ASSET_KEYS)
+    assert.equal(sound.mixer.musicFilter.frequency.value, 2600)
+
+    // Low HP (< 35) overrides counter focus with darker 1800 Hz filter
+    sound.sync({ hp: 20 })
+    assert.equal(sound.mixer.musicFilter.frequency.value, 1800)
+
+    // Clearing stagger and restoring HP returns to 20000 Hz
+    sound.sync({ hp: 85, boss: { state: 'fight', rage: false, stagger: 0, perfect: 0, charge: 0, z: -22 } })
+    assert.equal(sound.mixer.musicFilter.frequency.value, 20000)
+
+    sound.dispose()
+  } finally {
+    globalThis.AudioContext = prevAudio
+    globalThis.document = prevDoc
+  }
+})
