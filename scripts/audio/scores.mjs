@@ -1142,6 +1142,268 @@ async function composeLoss() {
   return { L, R, loop: true, bitrate: 96000, expectedSec: 20.0, targetRmsDb: -15.3, peakDb: -1.0, softDrive: 1.04 }
 }
 
+// ── 10. bgm-boss (30.00s loop, 12 bars @ 96 BPM, Phase 1: 天门守将) ───────────
+
+async function composeBoss() {
+  const loopSec = 30.0 // 12 bars @ 96 BPM = 48 beats * 0.625s
+  const sb = new ScoreBuilder(96, loopSec)
+  // D Phrygian monumental progression (D - Eb - C - D / D - Bb - Eb - A5)
+  const roots = [38, 38, 39, 36, 38, 38, 34, 39, 38, 39, 34, 33]
+  const chords = [
+    [50, 57, 62, 65], // Dm
+    [50, 57, 62, 65], // Dm
+    [51, 58, 63, 67], // Eb (Phrygian bII dread)
+    [48, 55, 60, 63], // Cm
+    [50, 57, 62, 65], // Dm
+    [50, 57, 62, 65], // Dm
+    [46, 53, 58, 62], // Bb
+    [51, 58, 63, 67], // Eb
+    [50, 57, 62, 65], // Dm
+    [51, 58, 63, 67], // Eb
+    [46, 53, 58, 62], // Bb
+    [45, 52, 57, 61], // A (dominant tension back to Dm)
+  ]
+
+  for (let b = 0; b < 12; b++) {
+    const ch = chords[b]
+    const root = roots[b]
+    const heavy = b >= 6
+
+    // Monumental low cello & dark choir pillars
+    sb.noteBeat('cello', b * 4, 3.88, root, heavy ? 112 : 98)
+    sb.noteBeat('cello', b * 4, 3.88, root + 7, heavy ? 96 : 84)
+    sb.chordBeat('strings', b * 4, 3.88, ch, heavy ? 104 : 88)
+    sb.chordBeat('choir', b * 4, 3.85, [ch[0], ch[1], ch[2]], heavy ? 106 : 90)
+    if (heavy) {
+      sb.chordBeat('tremolo', b * 4, 3.85, [ch[1] + 12, ch[2] + 12], 92)
+    }
+
+    // Colossal Sentinel war march (Taiko + Timpani + Metallic Percussion)
+    sb.noteBeat('taiko', b * 4 + 0.0, 0.75, 45, 122)
+    sb.noteBeat('timpani', b * 4 + 0.0, 0.90, root, 120)
+    sb.noteBeat('taiko', b * 4 + 1.5, 0.55, 43, 100)
+    sb.noteBeat('taiko', b * 4 + 2.0, 0.75, 45, 114)
+    sb.noteBeat('timpani', b * 4 + 2.0, 0.80, root + 7, 108)
+    sb.noteBeat('taiko', b * 4 + 3.0, 0.55, 48, 104)
+    sb.noteBeat('taiko', b * 4 + 3.5, 0.45, 45, 110)
+
+    sb.noteBeat('perc', b * 4 + 0.0, 0.4, 36, 116)
+    sb.noteBeat('perc', b * 4 + 2.0, 0.4, 38, heavy ? 108 : 94)
+    if (b % 2 === 0) sb.noteBeat('perc', b * 4 + 0.0, 1.4, 49, heavy ? 104 : 88)
+    if (heavy) {
+      for (let s = 0; s < 8; s++) {
+        sb.noteBeat('perc', b * 4 + s * 0.5, 0.18, s % 2 === 0 ? 42 : 44, 72 + (s % 4 === 0 ? 20 : 0))
+      }
+    }
+
+    // Bronze temple bells anchoring phrase boundaries
+    if (b === 0 || b === 4 || b === 8) {
+      sb.noteBeat('bells', b * 4, 3.6, 50, 120)
+      sb.noteBeat('bells', b * 4, 3.2, 62, 108)
+    }
+    if (b === 2 || b === 7 || b === 9) {
+      sb.noteBeat('bells', b * 4, 2.8, 51, 106) // Eb bronze dread bell
+    }
+
+    // Sharp armored Koto & Shamisen rhythmic blade-ostinato
+    const r = ch[0] + 12
+    const p5 = ch[1] + 12
+    const m2 = root === 39 ? r + 2 : r + 1
+    const ost = heavy
+      ? [r, p5, r, m2, r, p5, ch[2] + 12, p5]
+      : [r, null, p5, r, null, p5, r, p5]
+    for (let i = 0; i < 8; i++) {
+      if (ost[i] == null) continue
+      sb.noteBeat('koto', b * 4 + i * 0.5, 0.42, ost[i], (heavy ? 102 : 86) + (i % 4 === 0 ? 12 : 0))
+      if (heavy && i % 2 === 0) {
+        sb.noteBeat('shamisen', b * 4 + i * 0.5, 0.36, ost[i] - 12, 96)
+      }
+    }
+  }
+
+  // Bar 11 timpani + taiko turnaround fill
+  for (let i = 0; i < 8; i++) {
+    sb.noteBeat('timpani', 44 + i * 0.5, 0.42, i % 2 === 0 ? 33 : 38, 86 + i * 5)
+    sb.noteBeat('taiko', 46 + i * 0.25, 0.24, 45 + (i % 2) * 3, 96 + i * 4)
+  }
+
+  // Sentinel Signature Brass/Horn Theme (A: bars 0..5 Horn, B: bars 6..11 Brass + Horn octave)
+  const themeA = [
+    [62, 1.5, 1.0], [69, 1.5, 1.05], [70, 1.0, 1.0],
+    [69, 2.0, 1.04], [67, 1.0, 0.94], [65, 1.0, 0.92],
+    [63, 2.5, 1.06], [62, 1.5, 0.96],
+    [60, 2.0, 0.94], [63, 1.0, 0.98], [62, 1.0, 0.96],
+    [62, 1.5, 1.02], [69, 1.5, 1.08], [74, 1.0, 1.10],
+    [70, 1.5, 1.02], [69, 1.5, 1.0], [65, 1.0, 0.94],
+  ]
+  sb.melody('horn', 0, themeA, 104)
+
+  const themeB = [
+    [70, 1.5, 1.06], [69, 1.0, 1.0], [65, 1.5, 0.98],
+    [63, 2.0, 1.08], [62, 1.0, 1.0], [63, 1.0, 1.04],
+    [62, 1.5, 1.08], [69, 1.5, 1.10], [74, 1.0, 1.12],
+    [75, 2.0, 1.12], [74, 1.0, 1.06], [70, 1.0, 1.02],
+    [69, 2.0, 1.08], [67, 1.0, 1.0], [65, 1.0, 0.98],
+    [64, 2.5, 1.06], [61, 1.5, 1.04],
+  ]
+  sb.melody('brass', 24, themeB, 110)
+  sb.melody('horn', 24, themeB.map(([m, d, v]) => [m == null ? null : m - 12, d, v * 0.95]), 102)
+
+  // Haunting cold Shakuhachi counter-phrases in bars 4..5 and 10..11
+  sb.melody('shakuhachi', 16, [
+    [74, 2.0, 0.92, -0.22], [75, 1.0, 0.96], [74, 1.0, 0.90],
+    [70, 2.0, 0.92, -0.18], [69, 2.0, 0.88],
+  ], 92)
+
+  const tracks = makeTracks({ harp: false, bass: { volume: 0.80 } })
+  const { L, R } = await renderLayered({
+    score: sb,
+    tracks,
+    reverbWet: 10,
+    loopSec,
+    tmpPrefix: 'boss',
+    dspFn: buf => {
+      // Deep molten bronze foundation drone + controlled 8th sub pulse in B section
+      addBronzeDrone(buf, 0, loopSec, 73.42, 0.14)
+      for (let b = 0; b < 6; b++) {
+        addSubNote(buf, sb.tBar(b, 0), sb.barSec * 0.94, hz(roots[b] - 12), 0.24, 1.7, 175)
+      }
+      addSubPulsePattern(buf, 24, 6, sb.beatSec, 0.5, roots.slice(6).map(r => r - 12), 0.25, 2.0, 240, 4)
+
+      // Colossal bronze gongs + sub booms on major downbeats
+      addBronzeGong(buf, 0.00, 73.42, 0.34, 3.6)
+      addSubBoom(buf, 0.00, 0.54, 1.65, 92, 34)
+      addBronzeGong(buf, sb.tBar(6), 73.42, 0.36, 3.4)
+      addSubBoom(buf, sb.tBar(6), 0.56, 1.55, 96, 35)
+      addBronzeGong(buf, sb.tBar(8), 73.42, 0.26, 3.0)
+
+      for (let b = 0; b < 12; b++) {
+        addSubKick(buf, sb.tBar(b, 0), 0.44, 118, 38, 0.24)
+        addSubKick(buf, sb.tBar(b, 2), 0.38, 114, 38, 0.22)
+        if (b >= 6) addSubKick(buf, sb.tBar(b, 3.5), 0.32, 120, 40, 0.18)
+      }
+      addRiser(buf, sb.tBar(11, 1.5), sb.beatSec * 2.5, 110, 1550, 0.26)
+    },
+    tailVerb: { wet: 0.20, decay: 0.76, preDelayMs: 20, dampHz: 7200 },
+    glue: { thresholdDb: -11, ratio: 2.8, makeupDb: 2.5 },
+  })
+  return { L, R, loop: true, bitrate: 96000, expectedSec: 30.0, targetRmsDb: -13.4, peakDb: -1.0, softDrive: 1.12 }
+}
+
+// ── 11. bgm-boss-rage (30.00s loop, 18 bars @ 144 BPM, Phase 2: 焚天怒相) ──────
+
+async function composeBossRage() {
+  const loopSec = 30.0 // 18 bars @ 144 BPM = 72 beats * (60/144)s
+  const sb = new ScoreBuilder(144, loopSec)
+  // 18-bar furnace escalation in D Phrygian / Harmonic Minor
+  const roots = [
+    38, 38, 39, 36, 38, 33, // A: Furnace Unsealed (bars 0..5)
+    34, 36, 38, 39, 34, 33, // B: Relentless Pursuit (bars 6..11)
+    38, 39, 34, 36, 39, 33, // C: Sky-Burning Climax (bars 12..17)
+  ]
+  const chordFor = r => {
+    if (r === 39) return [51, 58, 63, 67] // Eb
+    if (r === 36) return [48, 55, 60, 63] // Cm
+    if (r === 34) return [46, 53, 58, 62] // Bb
+    if (r === 33) return [45, 52, 57, 61] // A
+    return [50, 57, 62, 65] // Dm
+  }
+
+  for (let b = 0; b < 18; b++) {
+    const root = roots[b]
+    const ch = chordFor(root)
+    const climax = b >= 12
+
+    sb.chordBeat('strings', b * 4, 3.88, ch, climax ? 112 : 102)
+    sb.chordBeat('tremolo', b * 4, 3.88, [ch[1] + 12, ch[2] + 12, ch[3] + 12], climax ? 108 : 96)
+    sb.chordBeat('choir', b * 4, 3.85, [ch[0], ch[1], ch[2], ch[3]], climax ? 116 : 102)
+    sb.noteBeat('cello', b * 4, 3.85, root, 114)
+
+    // Blistering 144 BPM Double-Time Taiko & War Percussion
+    for (let bt = 0; bt < 4; bt++) {
+      sb.noteBeat('taiko', b * 4 + bt, 0.45, bt % 2 === 0 ? 45 : 48, bt === 0 ? 124 : 108)
+      sb.noteBeat('perc', b * 4 + bt, 0.28, bt % 2 === 0 ? 36 : 38, bt === 0 ? 120 : 112)
+      sb.noteBeat('perc', b * 4 + bt + 0.5, 0.22, bt % 2 === 0 ? 42 : 36, 98)
+    }
+    sb.noteBeat('taiko', b * 4 + 3.5, 0.35, 45, 118)
+    sb.noteBeat('timpani', b * 4 + 0.0, 0.65, root, 122)
+    sb.noteBeat('timpani', b * 4 + 2.5, 0.55, root + 7, 110)
+    if (b % 3 === 0) sb.noteBeat('perc', b * 4, 1.2, 49, 112)
+    if (b % 6 === 0) {
+      sb.noteBeat('bells', b * 4, 3.2, 62, 122)
+      sb.noteBeat('bells', b * 4, 3.0, 74, 112)
+    }
+
+    // Relentless 8th-note Shamisen + Koto fury arpeggio
+    const fury = [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[3] + 12, ch[2] + 12, ch[1] + 12, ch[3] + 12, ch[2] + 12]
+    for (let i = 0; i < 8; i++) {
+      sb.noteBeat('shamisen', b * 4 + i * 0.5, 0.38, fury[i], 106 + (i % 2) * 10)
+      sb.noteBeat('koto', b * 4 + i * 0.5, 0.44, fury[(i + 2) % 8] + (climax ? 12 : 0), 102 + (i % 4 === 0 ? 14 : 0))
+    }
+  }
+
+  // Bar 17 volcanic percussion turnaround
+  for (let i = 0; i < 8; i++) {
+    sb.noteBeat('taiko', 68 + i * 0.5, 0.32, 45 + (i % 3) * 2, 102 + i * 3)
+    sb.noteBeat('timpani', 68 + i * 0.5, 0.36, i % 2 === 0 ? 33 : 38, 100 + i * 3)
+  }
+
+  // Reprise Sentinel Motif at 1.5x fury (Brass lead + Horn harmony)
+  const rageLead = [
+    // Bars 0..5 (24 beats)
+    [74, 1.5, 1.12], [69, 0.5, 1.02], [70, 1.0, 1.06], [69, 1.0, 1.04],
+    [67, 1.5, 1.02], [65, 0.5, 0.98], [63, 2.0, 1.08],
+    [63, 1.5, 1.08], [62, 0.5, 1.02], [60, 1.0, 1.00], [63, 1.0, 1.04],
+    [62, 2.0, 1.06], [65, 1.0, 1.02], [69, 1.0, 1.08],
+    [74, 2.0, 1.14], [75, 1.0, 1.12], [74, 1.0, 1.08],
+    [73, 2.5, 1.10], [69, 1.5, 1.04],
+    // Bars 6..11 (24 beats)
+    [70, 1.5, 1.08], [74, 1.5, 1.12], [72, 1.0, 1.06],
+    [72, 1.5, 1.08], [75, 1.5, 1.12], [74, 1.0, 1.08],
+    [74, 1.5, 1.14], [77, 1.5, 1.16], [76, 1.0, 1.10],
+    [75, 2.0, 1.14], [74, 1.0, 1.08], [70, 1.0, 1.06],
+    [70, 1.5, 1.08], [69, 1.5, 1.06], [67, 1.0, 1.02],
+    [69, 2.5, 1.12], [64, 1.5, 1.06],
+    // Bars 12..17 (24 beats: Apex)
+    [74, 1.5, 1.16], [81, 1.5, 1.18], [82, 1.0, 1.16],
+    [81, 1.5, 1.16], [79, 1.0, 1.12], [77, 1.5, 1.10],
+    [75, 2.0, 1.16], [74, 1.0, 1.12], [70, 1.0, 1.08],
+    [72, 2.0, 1.12], [74, 1.0, 1.12], [75, 1.0, 1.14],
+    [75, 2.0, 1.16], [79, 1.0, 1.16], [77, 1.0, 1.12],
+    [76, 2.5, 1.16], [73, 1.5, 1.12],
+  ]
+  sb.melody('brass', 0, rageLead, 114)
+  sb.melody('horn', 0, rageLead.map(([m, d, v]) => [m == null ? null : m - 12, d, v * 0.96]), 108)
+
+  const tracks = makeTracks({ harp: false, shakuhachi: false, bass: { volume: 0.85 } })
+  const { L, R } = await renderLayered({
+    score: sb,
+    tracks,
+    reverbWet: 8,
+    loopSec,
+    tmpPrefix: 'boss-rage',
+    dspFn: buf => {
+      // Relentless 16th-note molten sub-bass engine
+      addSubPulsePattern(buf, 0, 18, sb.beatSec, 0.25, roots.map(r => r - 12), 0.26, 2.35, 360, 4)
+
+      // Colossal gongs & booms at every 6-bar apex
+      for (const bar of [0, 6, 12]) {
+        addBronzeGong(buf, sb.tBar(bar), 73.42, 0.36, 3.0)
+        addSubBoom(buf, sb.tBar(bar), 0.60, 1.35, 112, 35)
+      }
+
+      for (let b = 0; b < 18; b++) {
+        for (let bt = 0; bt < 4; bt++) addSubKick(buf, sb.tBar(b, bt), 0.44, 132, 40, 0.20)
+        addSubKick(buf, sb.tBar(b, 3.5), 0.36, 128, 42, 0.17)
+      }
+      addRiser(buf, sb.tBar(17, 1.0), sb.beatSec * 3.0, 140, 2200, 0.32)
+    },
+    tailVerb: { wet: 0.16, decay: 0.68, preDelayMs: 14, dampHz: 8400 },
+    glue: { thresholdDb: -10, ratio: 3.2, makeupDb: 2.4 },
+  })
+  return { L, R, loop: true, bitrate: 96000, expectedSec: 30.0, targetRmsDb: -13.2, peakDb: -1.0, softDrive: 1.14 }
+}
+
 // ── Public Dispatch ──────────────────────────────────────────────────────────
 
 const BUILDERS = {
@@ -1150,6 +1412,8 @@ const BUILDERS = {
   'bgm-road': composeRoad,
   'bgm-abyss': composeAbyss,
   'bgm-gate': composeGate,
+  'bgm-boss': composeBoss,
+  'bgm-boss-rage': composeBossRage,
   'bgm-dragon': composeDragon,
   'bgm-arrival': composeArrival,
   'bgm-summit': composeSummit,

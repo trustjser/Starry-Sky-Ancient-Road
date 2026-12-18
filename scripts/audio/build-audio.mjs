@@ -10,8 +10,15 @@ const outDir = resolve('public/audio')
 await mkdir(outDir, { recursive: true })
 await ensureSwiftRenderer()
 
+const onlyArg = process.argv.find(a => a.startsWith('--only='))
+const onlyPrefix = onlyArg ? onlyArg.slice('--only='.length) : null
+const targets = onlyPrefix
+  ? AUDIO_MANIFEST.filter(e => e.key.startsWith(onlyPrefix) || e.key === onlyPrefix)
+  : AUDIO_MANIFEST
+assert.ok(targets.length > 0, `No AUDIO_MANIFEST entries matched --only=${onlyPrefix}`)
+
 let totalBytes = 0
-for (const entry of AUDIO_MANIFEST) {
+for (const entry of targets) {
   const result = entry.kind === 'bgm'
     ? await buildBgmTrack(entry.key)
     : await buildSfxSample(entry.key)
@@ -60,5 +67,7 @@ for (const entry of AUDIO_MANIFEST) {
 }
 
 const totalMb = totalBytes / (1024 * 1024)
-console.log(`\nBuilt ${AUDIO_MANIFEST.length} audio assets: ${totalMb.toFixed(2)} MB total`)
-assert.ok(totalMb < 5.5, `Audio assets exceeded budget: ${totalMb.toFixed(2)} MB`)
+console.log(`\nBuilt ${targets.length} audio assets: ${totalMb.toFixed(2)} MB total`)
+if (!onlyPrefix) {
+  assert.ok(totalMb < 5.5, `Audio assets exceeded budget: ${totalMb.toFixed(2)} MB`)
+}
