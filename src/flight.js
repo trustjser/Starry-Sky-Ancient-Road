@@ -1,3 +1,5 @@
+import { bladeWave } from './sentinelArt.js'
+import { lockCamera, sentinelView } from './sentinelView.js'
 import { createArts, createRelic } from './relics.js'
 import { createRealms } from './realms.js'
 import * as T from 'three'
@@ -52,17 +54,19 @@ function bodyPool(scene) {
   return sim => {
     for(const list of pool.values()) for(const model of list) model.root.visible = false
     for(const o of sim.loot ? sim.objects.concat(sim.loot) : sim.objects) {
-      if(!pool.has(o.type)) pool.set(o.type,[])
-      const list = pool.get(o.type)
+      const key = o.vz && o.type==='fire' ? 'blade' : o.type
+      if(!pool.has(key)) pool.set(key,[])
+      const list = pool.get(key)
       let model = list.find(m=>!m.root.visible)
       if(!model) {
-        model = createBody(o.type)
+        model = key==='blade' ? bladeWave() : createBody(key)
         list.push(model)
         scene.add(model.root)
       }
       const root = model.root
       root.visible = true
       root.position.set(o.x,o.y,o.z)
+      if(key==='blade') { model.update(o); continue }
       if(o.type==='shot') {
         root.lookAt(o.x-o.dx,o.y-o.dy,o.z+1)
         root.rotateZ(o.age*8)
@@ -168,6 +172,7 @@ export class Flight {
     scene.add(this.route,this.realm)
     this.landscape = scenery(this.route,runes,root.fog)
     this.runes=runes
+    this.sentinel = sentinelView(scene,runes)
     this.bodies = bodyPool(scene)
     this.rays = [fissure(scene),fissure(scene)]
     this.particles = particles(scene)
@@ -209,6 +214,20 @@ export class Flight {
   }
 
   effect(event) {
+    if(event.type==='sentinel' && ['hit','crush','parry'].includes(event.name)){
+      const heavy=event.name!=='hit'
+      this.shake=Math.max(this.shake,heavy?.21:.055)
+      this.surge=Math.max(this.surge,heavy?.32:.045)
+      this.particles.burst({...event,z:event.z+2},0xffb741,heavy?195:46,heavy?23:12)
+      return
+    }
+    if (['awaken','ignite','shatter','volley'].includes(event.name)) {
+      const heavy = event.name !== 'volley'
+      this.shake = heavy ? .24 : .12
+      this.surge = heavy ? .45 : .14
+      this.particles.burst(event,event.name==='ignite'?0xff3610:0xffce65,heavy?360:60,heavy?26:10)
+      return
+    }
     if(event.name==='shield') {
       this.shield.clear()
       this.particles.burst({x:event.x,y:event.y-0.58,z:event.z||0},0xffcf6e,42,4.4)
@@ -313,13 +332,17 @@ export class Flight {
         camera.updateProjectionMatrix()
       }
     }
+    if(sim.boss){
+      lockCamera(camera,sim,shake,shaking)
+      roll*=.22
+    }
     camera.rotateZ(roll)
     this.fire.position.set(x,y-0.68,1.16)
     this.fire.intensity=3.1+boost*8
     this.rim.color.setHex(sim.stage===1?0xff7540:0x56dfff)
     this.aura.material.opacity=(.55+boost*.4)*(1-ride)
     this.aura.material.color.setHex(sim.dash?0x46faff:0xffa828)
-    this.route.visible=!sim.exploring
+    this.route.visible=!sim.exploring && !sim.boss
     this.realm.visible=!!sim.exploring
     if(sim.exploring){
       this.travel ??= createRealms(this.realm,this.runes)
@@ -327,9 +350,14 @@ export class Flight {
       yaw=sim.heading
       this.scene.fog.color.setHex(0x234367)
       this.scene.fog.density=.004
+    }else if(sim.boss){
+      this.scene.fog.color.setHex(sim.boss.rage?0x461c18:0x263541)
+      this.scene.fog.density=.009
+      this.rim.color.setHex(sim.boss.rage?0xff6331:0x9ec9da)
     }else this.landscape(sim)
     this.arts(sim)
     this.hazards(sim)
+    this.sentinel(sim.boss,t,camera.aspect)
     this.bodies(sim)
     this.shield.update(sim,boost)
     this.rays.forEach((draw,i)=>draw(sim.rays[i]))

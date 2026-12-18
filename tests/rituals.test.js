@@ -49,6 +49,7 @@ test('skip and replay apply only after victory and never queue stale arrival cue
   game.replayArrival()
   assert.equal(game.arrival, 0)
   assert.deepEqual(events(game), ['launch'])
+  game.bossDefeated = true
   game.distance = ROUTE - .1
   game.tick(1 / 60)
   assert.equal(game.phase, 'win')

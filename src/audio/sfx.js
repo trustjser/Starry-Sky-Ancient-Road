@@ -118,6 +118,30 @@ export class SfxEngine {
       return
     }
 
+    if (ctx.type === 'sentinel') {
+      const pan = clamp(ctx.x / 8, -.6, .6)
+      if (event === 'windup') {
+        this._noiseBurst(now,.83,.13,190,2100,.49,pan)
+        this._tone(now,.86,.13,47,108,'triangle',.38,pan)
+        return
+      }
+      if (event === 'laser') {
+        this._noiseBurst(now,.56,.46,3600,115,.018,pan)
+        this._tone(now,.58,.38,133,31,'sine',.005,pan)
+        return
+      }
+      if (['hit','parry','crush'].includes(event)) {
+        const hard = event !== 'hit'
+        this._tone(now,hard?.46:.21,hard?.39:.2,158,39,'sine',.002,pan)
+        this._noiseBurst(now,.13,.26,3900,480,.001,pan)
+        for (const f of [731,1154,1931]) {
+          const pitch = event === 'parry' ? f*1.41 : f
+          this._tone(now,hard?.78:.19,hard?.096:.044,pitch,pitch*.97,'sine',.001,pan)
+        }
+        return
+      }
+    }
+
     const key = resolveSfxKey(event, ctx)
     if (!key) return
 

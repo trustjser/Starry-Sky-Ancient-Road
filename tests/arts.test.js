@@ -142,7 +142,7 @@ test('route places all three rewards outside celestial encounters and clears buf
       g.collect('power')
       g.cast('heal')
     }
-    g.tick(dt)
+    g.tick(dt, {shot: true})
     for (const { type } of g.objects) {
       if (!['magnet', 'power', 'elixir'].includes(type)) continue
       assert.equal(g.hazard, null)

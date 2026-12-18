@@ -229,9 +229,11 @@ const progress=()=>Math.floor(100*game.distance/ROUTE)
 const hints=touch?'拖动左侧移动　按住剑气攻击':'WASD 移动　按住空格施放剑气'
 function resolveEvents(){
   for(const e of game.events){
-    sound.play(({nova:'dash',heal:'orb',magnet:'orb',power:'orb',elixir:'orb',seal:'land'})[e.name]||e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage })
+    sound.play(({summon:'ascend',awaken:'land',volley:'laser',ignite:'dragon',shatter:'kill',nova:'dash',heal:'orb',magnet:'orb',power:'orb',elixir:'orb',seal:'land'})[e.name]||e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage })
     flight.effect(e)
     switch(e.name){
+      case 'ignite': flash('#ff4616',.28,420);break
+      case 'shatter': flash('#ffe7aa',.72,850);break
       case 'explore': report('点七星舆图选星　或按 F 引航',5);break
       case 'seal':
         try {localStorage.setItem('star-road-seals-'+game.difficulty,JSON.stringify([...game.seals]))}catch{}
@@ -296,7 +298,18 @@ function drawUI(){
     $('endActions').hidden=showing
   }
   if(game.phase!=='flight')return
-  $('route').hidden=!!game.exploring
+  const boss=game.boss
+  $('route').hidden=!!game.exploring||!!boss
+  $('sentinel').hidden=!boss
+  if(boss){
+    $('sentinel').classList.toggle('rage',boss.rage)
+    const percent=boss.hp/boss.max*100
+    $('bossHp').style.transform='scaleX('+percent/100+')'
+    $('bossLag').style.transform='scaleX('+boss.lag/boss.max+')'
+    $('bossPercent').textContent=Math.ceil(percent)+'%'
+    $('bossPhase').textContent=boss.rage?'焚天怒相':'天门守将'
+    $('bossCast').textContent=boss.stagger?'破势　双倍伤害':({rise:'临刃开盾，可破其势',ignite:'炉心暴走',fall:'天门已开'})[boss.state]||boss.skill
+  }
   $('compassBar').hidden=!game.exploring
   if(game.exploring){
     const i=game.target, site=stars[i], near=stars[game.active]
@@ -324,7 +337,7 @@ function drawUI(){
   const direction=game.rays.length===2?'斜向':ray?.axis==='x'?'左右':'上下'
   $('danger').dataset.type=game.hazard?.type||'ray'
   $('danger').textContent=game.hazard?hazardMessage(game):!ray?'':ray.time<0?'宇宙射线　'+direction+'闪避或开盾　'+(-ray.time).toFixed(1):'宇宙射线'
-  $('notice').hidden=!!game.hazard||!!ray||game.t>noticeEnd
+  $('notice').hidden=!!boss||!!game.hazard||!!ray||game.t>noticeEnd
   $('timers').textContent=game.dragon?'九龙护体　'+game.dragon.toFixed(1)+' s':game.shield?'母气护体　'+game.shield.toFixed(1)+' s':game.dash?'行字秘':''
   for(const b of skillButtons) {
     const s=b.dataset.skill, timer=game.cd[s]
@@ -356,7 +369,13 @@ async function start(preview=''){
     game=preview==='explore'?new Exploration(Math.random,options):new Voyage(Math.random,options)
     if(game.exploring)preview=''
     previewEnding=preview==='summit'
-    if(previewEnding){
+    const retryLabel=preview==='boss'?'再战战傀':'再踏古路'
+    $('retry').firstElementChild.textContent=retryLabel
+    $('again').textContent=retryLabel
+    if(preview==='boss'){
+      game.startBossTest()
+      resolveEvents()
+    }else if(previewEnding){
       game.phase='win'
       game.replayArrival()
       resolveEvents()
@@ -388,7 +407,8 @@ async function start(preview=''){
 }
 $('play').onclick=()=>start()
 $('explore').onclick=()=>start('explore')
-$('retry').onclick=$('again').onclick=()=>start(game?.exploring?'explore':'')
+$('bossTest').onclick=()=>start('boss')
+$('retry').onclick=$('again').onclick=()=>start(game?.bossTest?'boss':game?.exploring?'explore':'')
 function mapOpen(){
   openPanel('chart','七星舆图')
   showChart(game,i=>{game.navigate(i);closePanel()},()=>{game.descend();closePanel()})

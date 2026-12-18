@@ -364,3 +364,29 @@ dialog dl{gap:.4em 0;padding:.8em 0;margin:.7em 0;line-height:1.55}
  #courses{align-items:center;flex-wrap:wrap;gap:4px}
  #courses button{font-size:13px;padding:.4em}
 }
+
+#sentinel{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);width:min(64%,1100px);letter-spacing:.14em;color:#f1e3c7;text-shadow:0 2px 4px #000,0 0 10px #000;font-size:clamp(12px,1.04vw,21px)}
+.bossName{font:1.4em var(--brush);letter-spacing:.2em;margin-bottom:.22em}
+#bossPhase,#bossPercent{color:#c6ad84;font:normal .68em var(--serif,serif);letter-spacing:.12em}
+#bossPercent{float:right;margin-top:.4em}
+.furnace{height:clamp(6px,1.1vh,14px);background:#190f0f;border:1px solid #917454;position:relative;box-shadow:0 1px 7px #000,0 0 0 2px #140f0bdd}
+.furnace:after{content:"";position:absolute;inset:-2px 50%;width:1px;background:#ffe1a788}
+.furnace>div{position:absolute;inset:0;transform-origin:left}
+#bossLag{background:#d8af62;transition:transform .35s ease-out}
+#bossHp{background:linear-gradient(#b94838,#872119 48%,#67140e 80%,#8a3124)}
+.rage #bossHp{background:linear-gradient(#f18347,#bd2b10 48%,#7a1609 80%,#c54918)}
+#bossCast{position:absolute;bottom:145%;width:100%;text-align:center;color:#ffe4af;white-space:nowrap}
+#hud:has(#sentinel:not([hidden])) #moveHint{display:none}
+#hud:has(#sentinel:not([hidden])) #skills{bottom:13%}
+#hud:has(#sentinel:not([hidden])) #timers{bottom:20%;left:12%}
+@media(max-aspect-ratio:1/1),(max-height:520px){
+  #sentinel{bottom:3%;width:86%;font-size:11px}
+  #bossCast{bottom:100%;text-align:right;padding-right:4em}
+  #hud:has(#sentinel:not([hidden])) #skills{bottom:15%}
+  #hud:has(#sentinel:not([hidden])) #timers{bottom:32%;left:50%}
+}
+
+#bossTest{position:absolute;z-index:1;bottom:max(5vh,env(safe-area-inset-bottom));right:max(4vw,env(safe-area-inset-right));display:flex;align-items:center;gap:.55em;padding:.62em 1em;font-size:clamp(13px,1.1vw,20px);letter-spacing:.08em;color:#ffe2ac;border:1px solid #c99b60;background:#20151adb;box-shadow:inset 0 0 14px #ad502333}
+#bossTest svg{width:1.3em;height:1.3em}
+#bossTest:hover{background:#67281e}
+@media(max-aspect-ratio:1/1){#bossTest{bottom:auto;top:max(4vh,env(safe-area-inset-top));left:max(5vw,env(safe-area-inset-left));right:auto}}

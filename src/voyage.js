@@ -1,3 +1,4 @@
+import { guardSentinel, summon, stepSentinel, wound } from './sentinel.js'
 import { initHazards, stepHazards } from './hazards.js'
 import {
   DIFFICULTIES, HEAL_DURATION, NOVA_DURATION, NOVA_RADIUS, RELIC_DURATION,
@@ -6,6 +7,7 @@ import {
 
 // The origin follows the rider. Objects approach along +Z.
 export const ROUTE = 3000
+const BOSS_GATE = ROUTE - 90
 export const INTRO = 10
 export const ARRIVAL = 12
 export const LANDING = 5
@@ -89,7 +91,7 @@ export class Voyage {
     if (skill === 'shot') {
       const from = (this.serial % 2 ? -1 : 1) * 0.84
       // Lock on to the closest approaching enemy; firing in open space is allowed.
-      let target
+      let target = this.boss?.state === 'fight' ? this.boss : null
       for (const o of this.objects) {
         if (o.hp > 0 && o.z >= -32 && o.z < 0 && (!target || o.z > target.z)) target = o
       }
@@ -102,6 +104,7 @@ export class Voyage {
       this.dash = 1.25
     } else if (skill === 'nova') {
       this.nova = NOVA_DURATION
+      if (this.boss) wound(this, 6)
       for (const o of this.objects) {
         if (o.dead || !(o.hp > 0 || o.type === 'fire')) continue
         if (Math.hypot(o.x - this.x, o.y - this.y, o.z) > NOVA_RADIUS) continue
@@ -152,6 +155,15 @@ export class Voyage {
     this.t = INTRO
     this.phase = 'flight'
     this.emit('launch')
+  }
+
+  startBossTest() {
+    this.bossTest = true
+    this.phase = 'flight'
+    this.t = INTRO
+    this.stage = stages.length - 1
+    this.distance = BOSS_GATE
+    summon(this)
   }
 
   replayArrival() {
@@ -245,12 +257,13 @@ export class Voyage {
         o.x+=o.side*dt*22*Math.cos(Math.min(3.14,o.age*11))
         o.y+=dt*11*Math.sin(o.age*16+.65)
         // A change of exploration site can dismiss a guard mid-volley.
-        if (target && !target.dead && target.z < 1 && this.objects.includes(target)) {
+        if (target && !target.dead && target.z < 1 && (target === this.boss || this.objects.includes(target))) {
           const fraction = Math.min(1, step / Math.max(0.01, o.z - target.z))
           o.x += (target.x - o.x) * fraction
           o.y += (target.y - o.y) * fraction
           if (o.z - step < target.z + 0.95) {
             o.dead = true
+            if (target === this.boss) { wound(this,o.damage); continue }
             target.hp -= o.damage ?? 1
             if (target.hp <= 0) this.destroy(target)
             else this.emit('hit', target)
@@ -274,6 +287,20 @@ export class Voyage {
           this.collect(o.type, o)
         }
       } else if (o.type === 'fire') {
+        if (o.vz) {
+          o.x += o.vx*dt
+          o.y += o.vy*dt
+          o.z += o.vz*dt
+          if (o.z >= 0) {
+            o.dead = true
+            if (Math.hypot(o.x-this.x,o.y-this.y)<.93) {
+              this.hurt(o.rage ? 19 : 12,o)
+              guardSentinel(this,SHIELD_DURATION)
+            }
+            else this.stats.dodges++
+          }
+          continue
+        }
         o.z += (22 + this.speed * 0.42) * dt
         if (o.z < -5) {
           o.x += (o.toX - o.x) * dt * 5
@@ -343,6 +370,12 @@ export class Voyage {
       return
     }
     if (this.phase !== 'flight') return
+    if (this.boss?.stop > 0) {
+      const pause = Math.min(dt,this.boss.stop)
+      this.boss.stop -= pause
+      dt -= pause
+      if (dt <= 0) return
+    }
     this.t += dt
     this.elapsed += dt
     this.stepTimers(dt)
@@ -353,6 +386,14 @@ export class Voyage {
     this.x = clamp(this.x + this.vx * dt, -X_LIMIT, X_LIMIT)
     this.y = clamp(this.y + this.vy * dt, -Y_LIMIT, Y_LIMIT)
     this.speed = (26 + 3 * this.stage) * (this.dash ? 2.4 : this.dragon ? 1.65 : 1)
+    if (!this.bossDefeated && this.distance + this.speed * dt >= BOSS_GATE) {
+      this.distance = BOSS_GATE
+      this.speed = 0
+      if (!this.boss) summon(this)
+      stepSentinel(this,dt)
+      this.updateBodies(dt)
+      return
+    }
     this.distance = Math.min(ROUTE, this.distance + this.speed * dt)
     const stage = Math.min(2, Math.floor(this.distance / (ROUTE / 3)))
     if (stage !== this.stage) { this.stage = stage; this.emit('stage') }

@@ -17,7 +17,7 @@ const shader = (uniforms,fragmentShader)=>new T.ShaderMaterial({
 
 const skyFragment = `
 uniform sampler2D skyA, skyB;
-uniform float mixStage, ratio, roll, speed, ritual, dawn, clockTime, scale;
+uniform float eclipse, wrath, mixStage, ratio, roll, speed, ritual, dawn, clockTime, scale;
 uniform vec2 drift;
 void main() {
   vec2 p=vUv-.5;
@@ -26,6 +26,14 @@ void main() {
   p /= vec2(1.7778,1.)*max(1.,ratio/1.7778);
   vec2 uv=p*scale+.5+drift;
   vec3 c=mix(texture2D(skyA,uv).rgb,texture2D(skyB,uv).rgb,mixStage);
+  if(eclipse>0.){
+    float l=dot(c,vec3(.21,.72,.07));
+    vec3 ash=mix(vec3(.18,.27,.34),vec3(.48,.12,.05),wrath);
+    vec3 dusk=ash*(.025+.38*l)*smoothstep(.0,.42,vUv.y);
+    float horizon=exp(-abs(vUv.y-.46)*9.);
+    dusk+=mix(vec3(.24,.18,.115),vec3(.62,.11,.018),wrath)*horizon*l;
+    c=mix(c,dusk,eclipse);
+  }
   if(ritual>0.){
     // Shafts and a diffraction spike originate at the actual star in the vista.
     vec2 delta=(uv-vec2(.779,.702))*vec2(1.7778,1.);
@@ -197,7 +205,7 @@ export class Optics {
       return tex
     })
     const plane=new T.PlaneGeometry(2,2)
-    this.sky=shader({skyA:null,skyB:null,mixStage:0,ratio:1,roll:0,speed:0,
+    this.sky=shader({eclipse:0,wrath:0,skyA:null,skyB:null,mixStage:0,ratio:1,roll:0,speed:0,
       ritual:0,dawn:0,scale:.9,clockTime:0,drift:new T.Vector2()},skyFragment)
     const stars=new T.Mesh(plane,this.sky)
     stars.frustumCulled=false
@@ -227,6 +235,9 @@ export class Optics {
     const {t,x,y}=sim
     const d=sim.skyDistance??sim.distance
     const i=d<1700?0:1
+    const b=sim.boss
+    sky.eclipse.value=b ? (b.state==='fall'?1-T.MathUtils.smoothstep(b.time,1,2):1) : 0
+    sky.wrath.value=b?.rage ? T.MathUtils.smoothstep(b.state==='ignite'?b.time:1,0,1) : 0
     sky.skyA.value=this.skies[i]
     sky.skyB.value=this.skies[i+1]
     sky.mixStage.value=T.MathUtils.smoothstep(d,900+1000*i,1010+1000*i)
