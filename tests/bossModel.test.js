@@ -13,7 +13,7 @@ test('boss-sentinel.glb parses in Three.js with complete pivots, 5 PBR materials
   const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
 
   const boss = await parseBossGlb(arrayBuffer)
-  for (const name of BOSS_PIVOTS) {
+  for (const name of [...BOSS_PIVOTS, 'ForearmUpperL', 'ForearmUpperR', 'ForearmLowerL', 'ForearmLowerR', 'SpineLower']) {
     assert.ok(boss.nodes[name], `missing pivot node in parsed scene: ${name}`)
   }
   for (const matName of ['BossBronzeDark', 'BossBronzeGilt', 'BossStoneRuins', 'BossCoreGlow', 'BossRuneGlow']) {
@@ -28,8 +28,10 @@ test('boss-sentinel.glb parses in Three.js with complete pivots, 5 PBR materials
     meshCount++
     const pos = node.geometry.attributes.position
     const norm = node.geometry.attributes.normal
+    const col = node.geometry.attributes.color
     assert.ok(pos && pos.count >= 4 && pos.array.every(Number.isFinite))
     assert.ok(norm && norm.array.every(Number.isFinite))
+    assert.ok(col && col.count === pos.count && col.array.every(Number.isFinite))
   })
   assert.ok(meshCount >= 20, `expected sculpted multi-part assembly, got ${meshCount} meshes`)
 
@@ -57,6 +59,15 @@ test('boss animator articulates halos, furnace heart, four arms, and phase 1/2 a
 
   boss.update(2.6, 0, 1.0)
   assert.notEqual(boss.nodes.ArmUpperR.rotation.x, chargedArmR)
+
+  // Verify articulated elbow & lower-spine choreography across all 3 moves + rage roar + stagger
+  const foreR0 = boss.nodes.ForearmUpperR.rotation.z
+  const spine0 = boss.nodes.SpineLower.rotation.y
+  boss.update(3.2, 0.9, 0, { move: 1, rage: false })
+  assert.notEqual(boss.nodes.ForearmUpperR.rotation.z, foreR0)
+  boss.update(3.5, 0.85, 0, { move: 0, rage: false })
+  assert.notEqual(boss.nodes.SpineLower.rotation.y, spine0)
+  boss.update(3.8, 0, 0, { move: 2, rage: true, ignite: 0.9, stagger: 0.4, rise: 0.2, impact: 0.5 })
   boss.root.updateMatrixWorld(true)
   boss.root.traverse(node => assert.ok(node.matrixWorld.elements.every(Number.isFinite)))
 

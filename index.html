@@ -108,7 +108,7 @@
       <h1><img id="title" src="./art/title.png" alt="星空古路"><span class="seal" aria-label="归途">归途</span></h1>
       <div class="rule subtitle"><i></i>重返北斗<i></i></div>
       <button id="play" class="primary"><svg><use href="#cloud"/></svg><span>踏上古路</span><svg><use href="#cloud"/></svg></button>
-      <button id="explore"><svg><use href="#compass"/></svg>星海探索</button>
+      <button id="explore" data-exploration hidden><svg><use href="#compass"/></svg>星海探索</button>
       <div id="levels" aria-label="难度"><button data-level="easy">入道</button><button data-level="normal">问道</button><button data-level="hard">渡劫</button></div>
       <nav>
         <button data-open="guide"><svg><use href="#scroll"/></svg>玩法指南</button>
@@ -137,7 +137,7 @@
       <p>驾驭万物母气鼎，从函谷关横渡三片星域。击败北斗天门前的镇路太古战傀，抵达北斗星域。</p>
       <dl>
         <dt>御鼎</dt><dd><kbd>W A S D</kbd> 或方向键上下左右飞行，避开异兽与红色射线。</dd>
-        <dt>探索</dt><dd>W / S 前进后退，A / D 转向，↑ ↓ 升降。触屏拖动转向与前进。点七星舆图或按 M 选星，F 引航，手动移动可接管。集齐七印后在星图降临北斗。</dd>
+        <dt data-exploration hidden>探索</dt><dd data-exploration hidden>W / S 前进后退，A / D 转向，↑ ↓ 升降。触屏拖动转向与前进。点七星舆图或按 M 选星，F 引航，手动移动可接管。集齐七印后在星图降临北斗。</dd>
         <dt>战傀</dt><dd>按住剑气锁定炉心，按预警方向躲避弹幕。刀气抵身前瞬间开盾可震退战傀，趁硬直攻击造成双倍伤害。半血后战傀暴走，万剑归宗可清弹并重创炉心。</dd>
         <dt>难度</dt><dd>入道、问道、渡劫依次提高敌人密度与伤害，缩短射线预警，降低回复量。</dd>
         <dt>万剑归宗</dt><dd>Q 清除附近异兽和魔焰，冷却 12 秒。</dd>

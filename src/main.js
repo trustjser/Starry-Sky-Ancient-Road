@@ -12,6 +12,8 @@ registerPwa()
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
+const explorationEnabled = false
+for (const el of all('[data-exploration]')) el.hidden = !explorationEnabled
 const skillButtons = all('[data-skill]')
 const app = $('app'), home = $('home'), world = $('world'), dialog = $('panel'), sound = new Soundscape()
 const defaults = {music:60,effects:75,muted:false,quality:'normal',shake:true}
@@ -351,7 +353,7 @@ function drawUI(){
 
 const nextFrame=()=>new Promise(r=>requestAnimationFrame(r))
 async function start(preview=''){
-  if(busy)return
+  if(busy || (preview==='explore' && !explorationEnabled))return
   busy=true
   clearInput()
   closePanel()
@@ -363,11 +365,15 @@ async function start(preview=''){
     flight ??= new Flight($('flight'))
     flight.reset()
     viewportGuard.sync()
-    let stamps=[]
-    try{const saved=JSON.parse(localStorage.getItem('star-road-seals-'+prefs.difficulty));if(Array.isArray(saved))stamps=saved}catch{}
-    const options={difficulty:prefs.difficulty,stamps}
-    game=preview==='explore'?new Exploration(Math.random,options):new Voyage(Math.random,options)
-    if(game.exploring)preview=''
+    const options={difficulty:prefs.difficulty}
+    if(preview==='explore'){
+      try{
+        const saved=JSON.parse(localStorage.getItem('star-road-seals-'+prefs.difficulty))
+        if(Array.isArray(saved))options.stamps=saved
+      }catch{}
+      game=new Exploration(Math.random,options)
+      preview=''
+    }else game=new Voyage(Math.random,options)
     previewEnding=preview==='summit'
     const retryLabel=preview==='boss'?'再战战傀':'再踏古路'
     $('retry').firstElementChild.textContent=retryLabel
@@ -406,7 +412,7 @@ async function start(preview=''){
   }
 }
 $('play').onclick=()=>start()
-$('explore').onclick=()=>start('explore')
+if(explorationEnabled)$('explore').onclick=()=>start('explore')
 $('bossTest').onclick=()=>start('boss')
 $('retry').onclick=$('again').onclick=()=>start(game?.bossTest?'boss':game?.exploring?'explore':'')
 function mapOpen(){

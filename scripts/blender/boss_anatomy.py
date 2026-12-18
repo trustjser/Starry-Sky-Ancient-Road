@@ -4,17 +4,18 @@ from mathutils import Euler, Vector
 import boss_kit as kit
 
 
-def _torso_ring(rx, ry, z, recess_depth=0.0, recess_half_w=0.52, front_flat=0.90):
-    """Create a 16-point sculpted torso cross-section with optional concave front chest furnace cavity."""
+def _torso_ring(rx, ry, z, recess_depth=0.0, recess_half_w=0.56, front_flat=0.86, facet=0.06):
+    """Create a 16-point chiseled architectural bronze torso ring with recessed front furnace vault."""
     pts = []
     n_pts = 16
     for i in range(n_pts):
         a = (2.0 * math.pi * i) / n_pts
         ca, sa = math.cos(a), math.sin(a)
-        x = rx * ca
-        y = ry * sa * (front_flat if sa < 0.0 else 1.0)
-        # Carve recessed furnace chamber on -Y chest front
-        if recess_depth > 0.0 and sa < -0.15 and abs(x) < recess_half_w:
+        # Subtle octagonal armor beveling so torso reads as forged bronze plates, never a smooth balloon
+        bevel_mod = 1.0 + facet * math.cos(4.0 * a)
+        x = rx * ca * bevel_mod
+        y = ry * sa * bevel_mod * (front_flat if sa < 0.0 else 1.0)
+        if recess_depth > 0.0 and sa < -0.10 and abs(x) < recess_half_w:
             u = abs(x) / recess_half_w
             scoop = 0.5 * (1.0 + math.cos(math.pi * u))
             y += recess_depth * scoop
@@ -29,59 +30,55 @@ def build_torso_and_heart(root, mats):
     core_glow = mats["BossCoreGlow"]
     rune_glow = mats["BossRuneGlow"]
 
-    torso = kit.make_pivot("TorsoCore", location=(0.0, 0.0, 0.35), parent=root)
+    torso = kit.make_pivot("TorsoCore", location=(0.0, 0.0, 0.38), parent=root)
 
-    # 1. Hollowed Sculpted Bronze Torso Core (recessed concave front chest cavity so FurnaceHeart is 100% unclipped)
+    # 1. Heroic V-Tapered Chiseled Bronze Torso Core (deeply hollowed furnace vault, narrow waist, monumental chest)
     bm_shell = bmesh.new()
     torso_profile = [
-        _torso_ring(0.34, 0.26, -1.32, recess_depth=0.0),
-        _torso_ring(0.58, 0.42, -0.82, recess_depth=0.04, recess_half_w=0.35),
-        _torso_ring(0.86, 0.56, -0.22, recess_depth=0.14, recess_half_w=0.48),
-        _torso_ring(1.18, 0.68, 0.24, recess_depth=0.52, recess_half_w=0.64),
-        _torso_ring(1.36, 0.74, 0.66, recess_depth=0.62, recess_half_w=0.68),
-        _torso_ring(1.32, 0.72, 1.06, recess_depth=0.40, recess_half_w=0.56),
-        _torso_ring(0.84, 0.54, 1.36, recess_depth=0.06, recess_half_w=0.36),
-        _torso_ring(0.42, 0.36, 1.50, recess_depth=0.0),
+        _torso_ring(0.28, 0.22, -1.24, recess_depth=0.0, facet=0.07),
+        _torso_ring(0.46, 0.34, -0.78, recess_depth=0.05, recess_half_w=0.32, facet=0.07),
+        _torso_ring(0.74, 0.48, -0.20, recess_depth=0.18, recess_half_w=0.46, facet=0.07),
+        _torso_ring(1.16, 0.64, 0.26, recess_depth=0.60, recess_half_w=0.66, facet=0.06),
+        _torso_ring(1.42, 0.72, 0.72, recess_depth=0.72, recess_half_w=0.72, facet=0.06),
+        _torso_ring(1.38, 0.70, 1.12, recess_depth=0.44, recess_half_w=0.58, facet=0.06),
+        _torso_ring(0.86, 0.54, 1.42, recess_depth=0.06, recess_half_w=0.34, facet=0.05),
+        _torso_ring(0.42, 0.35, 1.56, recess_depth=0.0, facet=0.05),
     ]
     kit.append_loft(bm_shell, torso_profile, cap_ends=True, closed_ring=True)
 
-    # Armored bronze neck column connecting torso seamlessly into HeadCrown
+    # Fluted armored bronze neck column bridging torso seamlessly into HeadCrown
     neck_profile = [
-        _torso_ring(0.38, 0.34, 1.34, front_flat=0.92),
-        _torso_ring(0.32, 0.30, 1.56, front_flat=0.90),
-        _torso_ring(0.28, 0.28, 1.72, front_flat=0.90),
+        _torso_ring(0.36, 0.32, 1.40, front_flat=0.90, facet=0.06),
+        _torso_ring(0.30, 0.28, 1.62, front_flat=0.88, facet=0.06),
+        _torso_ring(0.26, 0.26, 1.80, front_flat=0.88, facet=0.06),
     ]
     kit.append_loft(bm_shell, neck_profile, cap_ends=True, closed_ring=True)
-    kit.finish_bmesh("TorsoShell", bm_shell, bronze, parent=torso, bevel_width=0.018, angle_deg=34.0)
+    kit.finish_bmesh("TorsoShell", bm_shell, bronze, parent=torso, bevel_width=0.016, angle_deg=36.0)
 
-    # 2. Angled V-Swept Bronze Breastplates, Chest Arch, Molten Veins & 6 Inward-Curving Gilded Claw-Ribs
+    # 2. Faceted Overlapping Bronze Breastplates, Raised Shang-Zhou Relief Trim, 8 Claw-Ribs & Organic Cracks
     bm_chest_bronze = bmesh.new()
     bm_chest_gilt = bmesh.new()
     bm_chest_glow = bmesh.new()
 
     for side in (-1.0, 1.0):
-        # Swept multi-station sculpted pectoral armor plate (flared upper shoulder, angled V-sweep framing furnace)
+        # Sharp multi-plane chiseled pectoral plate sweeping aggressively out into the shoulder socket
         pec_stations = [
-            # Lower narrow inward edge near waist/furnace base
-            (0.46, -0.74, 0.16, 0.82, -0.58, 0.24, 0.12),
-            # Mid lower sweep
-            (0.48, -0.82, 0.46, 1.04, -0.54, 0.56, 0.16),
-            # Broad upper pectoral crest
-            (0.44, -0.86, 0.82, 1.24, -0.44, 0.96, 0.18),
-            # Clavicle tapered shoulder bevel
-            (0.38, -0.76, 1.08, 1.18, -0.34, 1.22, 0.13),
+            (0.48, -0.70, 0.14, 0.80, -0.52, 0.20, 0.13),
+            (0.50, -0.82, 0.46, 1.08, -0.50, 0.56, 0.17),
+            (0.46, -0.88, 0.86, 1.32, -0.40, 1.00, 0.19),
+            (0.38, -0.78, 1.16, 1.26, -0.30, 1.28, 0.14),
         ]
         pec_rings = []
         for ix, iy, iz, ox, oy, oz, depth in pec_stations:
             mx = 0.5 * (ix + ox)
-            my = 0.5 * (iy + oy) - 0.08  # Forward faceted armor crease
+            my = 0.5 * (iy + oy) - 0.11  # Bold chiseled prow ridge (kills smooth potbelly glare)
             mz = 0.5 * (iz + oz)
             ring = [
                 (side * ix, iy, iz),
                 (side * mx, my, mz),
                 (side * ox, oy, oz),
                 (side * ox, oy + depth, oz),
-                (side * mx, my + depth * 1.15, mz),
+                (side * mx, my + depth * 1.18, mz),
                 (side * ix, iy + depth, iz),
             ]
             if side < 0.0:
@@ -89,554 +86,658 @@ def build_torso_and_heart(root, mats):
             pec_rings.append(ring)
         kit.append_loft(bm_chest_bronze, pec_rings, cap_ends=True, closed_ring=True)
 
-        # Swept gilt V-chevron border molding crowning upper edge of pectoral
-        trim_pts = [
-            (side * 0.36, -0.81, 1.08),
-            (side * 0.72, -0.76, 1.10),
-            (side * 1.14, -0.46, 1.21),
+        # Secondary lower-flank rib-plate shingling cleanly underneath the pectoral prow
+        flank_stations = [
+            (0.40, -0.60, -0.16, 0.78, -0.34, -0.08, 0.10),
+            (0.46, -0.72, 0.14, 0.94, -0.42, 0.24, 0.12),
         ]
-        kit.append_tube_curve(bm_chest_gilt, trim_pts, [(0.06, 0.045), (0.075, 0.055), (0.05, 0.04)], sides=6)
+        flank_rings = []
+        for ix, iy, iz, ox, oy, oz, depth in flank_stations:
+            mx = 0.5 * (ix + ox)
+            my = 0.5 * (iy + oy) - 0.06
+            mz = 0.5 * (iz + oz)
+            ring = [
+                (side * ix, iy, iz),
+                (side * mx, my, mz),
+                (side * ox, oy, oz),
+                (side * ox, oy + depth, oz),
+                (side * mx, my + depth, mz),
+                (side * ix, iy + depth, iz),
+            ]
+            if side < 0.0:
+                ring.reverse()
+            flank_rings.append(ring)
+        kit.append_loft(bm_chest_bronze, flank_rings, cap_ends=True, closed_ring=True)
 
-        # Vertical inner-arch gilt guard rim framing the furnace cavity
+        # Raised Shang-Zhou bronze-gilt collarbone arch molding + inner carved relief scroll border
+        trim_pts = [
+            (side * 0.34, -0.82, 1.16),
+            (side * 0.74, -0.79, 1.18),
+            (side * 1.24, -0.44, 1.29),
+        ]
+        kit.append_tube_curve(bm_chest_gilt, trim_pts, [(0.056, 0.042), (0.072, 0.050), (0.046, 0.036)], sides=6)
+
+        # Raised geometric Shang-Zhou cloud-scroll frame embossed across the pectoral face
+        scroll_pts = [
+            (side * 0.62, -0.84, 0.34),
+            (side * 0.88, -0.78, 0.56),
+            (side * 1.06, -0.66, 0.88),
+            (side * 0.82, -0.82, 0.98),
+            (side * 0.64, -0.89, 0.78),
+            (side * 0.74, -0.86, 0.62),
+        ]
+        kit.append_tube_curve(bm_chest_gilt, scroll_pts, [0.024, 0.030, 0.028, 0.026, 0.024, 0.018], sides=5)
+
+        # Heavy cathedral arch rim framing the hollowed furnace vault
         arch_rim_pts = [
-            (side * 0.44, -0.76, 0.16),
-            (side * 0.49, -0.85, 0.48),
-            (side * 0.45, -0.88, 0.84),
-            (side * 0.24, -0.82, 1.09),
-            (0.0, -0.80, 1.17),
+            (side * 0.42, -0.72, 0.10),
+            (side * 0.51, -0.86, 0.46),
+            (side * 0.47, -0.90, 0.86),
+            (side * 0.25, -0.84, 1.15),
+            (0.0, -0.82, 1.24),
         ]
         kit.append_tube_curve(
             bm_chest_gilt,
             arch_rim_pts,
-            [(0.042, 0.036), (0.052, 0.042), (0.056, 0.044), (0.052, 0.040), (0.048, 0.040)],
+            [(0.044, 0.036), (0.056, 0.044), (0.060, 0.046), (0.052, 0.040), (0.048, 0.038)],
             sides=6,
         )
 
-        # Recessed diagonal V-swept molten gold veins following pectoral bevel contours (no literal X-cross!)
-        vein_pts = [
-            (side * 0.56, -0.82, 0.28),
-            (side * 0.78, -0.78, 0.54),
-            (side * 1.06, -0.58, 0.88),
+        # Delicate jagged volcanic fracture fissures nestled deep in the armor seams (NO flat neon stickers!)
+        crack_pts = [
+            (side * 0.58, -0.82, 0.26),
+            (side * 0.72, -0.80, 0.42),
+            (side * 0.68, -0.84, 0.56),
+            (side * 0.88, -0.74, 0.74),
+            (side * 1.04, -0.60, 0.92),
         ]
-        kit.append_tube_curve(bm_chest_glow, vein_pts, [0.013, 0.019, 0.012], sides=6)
+        kit.append_tube_curve(bm_chest_glow, crack_pts, [0.008, 0.013, 0.011, 0.012, 0.007], sides=5)
 
-        # Parallel secondary upper-pectoral molten fissure seam
-        vein2_pts = [
-            (side * 0.52, -0.85, 0.62),
-            (side * 0.76, -0.78, 0.84),
-            (side * 1.02, -0.58, 1.02),
-        ]
-        kit.append_tube_curve(bm_chest_glow, vein2_pts, [0.011, 0.015, 0.010], sides=6)
-
-        # 3 Inward-curving gilded claw-ribs per side (6 total) cradling FurnaceHeart
-        for r_idx, (z_root, z_tip, reach_x, fwd_y) in enumerate(
-            [
-                (0.24, 0.30, 0.34, -0.86),
-                (0.54, 0.56, 0.37, -0.92),
-                (0.84, 0.80, 0.33, -0.88),
-            ]
-        ):
+        # 4 sweeping inward-curving gilded bronze rib-fangs per side (8 total) caging FurnaceHeart
+        for z_root, z_tip, reach_x, fwd_y in [
+            (0.18, 0.24, 0.34, -0.84),
+            (0.44, 0.47, 0.36, -0.94),
+            (0.70, 0.69, 0.35, -0.95),
+            (0.95, 0.90, 0.30, -0.88),
+        ]:
             rib_pts = [
-                (side * 0.74, -0.64, z_root - 0.03),
-                (side * 0.60, -0.82, z_root + 0.01),
-                (side * 0.46, fwd_y, 0.5 * (z_root + z_tip)),
-                (side * reach_x, fwd_y + 0.05, z_tip),
-                (side * (reach_x - 0.09), fwd_y + 0.11, z_tip + 0.02),
+                (side * 0.78, -0.60, z_root - 0.03),
+                (side * 0.62, -0.83, z_root + 0.01),
+                (side * 0.48, fwd_y, 0.5 * (z_root + z_tip)),
+                (side * reach_x, fwd_y + 0.06, z_tip),
+                (side * (reach_x - 0.10), fwd_y + 0.15, z_tip + 0.02),
             ]
-            rib_rads = [(0.052, 0.038), (0.048, 0.036), (0.040, 0.032), (0.026, 0.022), (0.010, 0.010)]
+            rib_rads = [(0.048, 0.034), (0.044, 0.032), (0.036, 0.028), (0.024, 0.020), (0.008, 0.008)]
             kit.append_tube_curve(bm_chest_gilt, rib_pts, rib_rads, sides=6)
 
-    # Central sculpted bronze-and-gilt chest keystone crest capping the furnace arch
-    kit.append_box(bm_chest_bronze, (0.34, 0.16, 0.22), location=(0.0, -0.76, 1.16), rotation=(0.18, 0.0, 0.0), taper=(0.62, 0.72))
-    kit.append_box(bm_chest_gilt, (0.16, 0.12, 0.24), location=(0.0, -0.83, 1.18), rotation=(0.18, 0.0, 0.0), taper=(0.45, 0.65))
+    # Central sculpted bronze-and-gilt Taotie keystone crest capping the furnace vault
+    kit.append_box(bm_chest_bronze, (0.36, 0.18, 0.24), location=(0.0, -0.78, 1.24), rotation=(0.18, 0.0, 0.0), taper=(0.58, 0.70))
+    kit.append_box(bm_chest_gilt, (0.16, 0.13, 0.28), location=(0.0, -0.85, 1.26), rotation=(0.18, 0.0, 0.0), taper=(0.42, 0.62))
 
-    kit.finish_bmesh("ChestPlatesBronze", bm_chest_bronze, bronze, parent=torso, bevel_width=0.016, angle_deg=38.0)
-    kit.finish_bmesh("ChestClawRibsGilt", bm_chest_gilt, gilt, parent=torso, bevel_width=0.008, angle_deg=76.0)
+    kit.finish_bmesh("ChestPlatesBronze", bm_chest_bronze, bronze, parent=torso, bevel_width=0.014, angle_deg=38.0)
+    kit.finish_bmesh("ChestClawRibsGilt", bm_chest_gilt, gilt, parent=torso, bevel_width=0.0)
     kit.finish_bmesh("ChestMoltenVeins", bm_chest_glow, core_glow, parent=torso, bevel_width=0.0)
 
-    # 3. High Flared Bronze-and-Gold Collar / Gorget (护项高领) framing the neck & mask
+    # 3. Towering Sacred Bronze-and-Gold Gorget Collar (护项神领) + Twin Swept Dorsal Battle-Fin Standards
     bm_gorget_bronze = bmesh.new()
     bm_gorget_gilt = bmesh.new()
     gorget_steps = 12
-    # Sweep from front-right (-36 deg from +X -> -Y side) around the high back (+Y) to front-left (216 deg)
-    a_start = math.radians(-38.0)
-    a_end = math.radians(218.0)
-    g_inner_bot, g_outer_bot = [], []
-    g_inner_mid, g_outer_mid = [], []
-    g_inner_top, g_outer_top = [], []
+    a_start = math.radians(-34.0)
+    a_end = math.radians(214.0)
+    g_sections = []
     g_rim_pts = []
     for i in range(gorget_steps + 1):
         u = i / gorget_steps
         a = a_start + (a_end - a_start) * u
         ca, sa = math.cos(a), math.sin(a)
-        # Higher sweeping rear collar crest behind the mask (+Y side where sa > 0)
-        back_boost = max(0.0, sa) ** 1.2
-        z_bot = 1.26 + 0.08 * back_boost
-        z_mid = 1.48 + 0.24 * back_boost
-        z_top = 1.66 + 0.42 * back_boost
-        r_bot = 0.54 + 0.08 * abs(ca)
-        r_mid = 0.68 + 0.10 * abs(ca) + 0.06 * back_boost
-        r_top = 0.86 + 0.14 * abs(ca) + 0.14 * back_boost
+        back_boost = max(0.0, sa) ** 1.15
+        z_bot = 1.32 + 0.08 * back_boost
+        z_mid = 1.56 + 0.28 * back_boost
+        z_top = 1.76 + 0.56 * back_boost
+        r_bot = 0.52 + 0.08 * abs(ca)
+        r_mid = 0.68 + 0.12 * abs(ca) + 0.08 * back_boost
+        r_top = 0.90 + 0.16 * abs(ca) + 0.18 * back_boost
         thick = 0.075
-        g_inner_bot.append(((r_bot - thick) * ca, (r_bot - thick) * sa, z_bot))
-        g_outer_bot.append((r_bot * ca, r_bot * sa, z_bot))
-        g_inner_mid.append(((r_mid - thick) * ca, (r_mid - thick) * sa, z_mid))
-        g_outer_mid.append((r_mid * ca, r_mid * sa, z_mid))
-        g_inner_top.append(((r_top - thick * 0.8) * ca, (r_top - thick * 0.8) * sa, z_top))
-        g_outer_top.append((r_top * ca, r_top * sa, z_top))
-        g_rim_pts.append((r_top * ca, r_top * sa, z_top + 0.02))
-
-    # Build thick flared gorget wall as longitudinal 6-point cross-section stations along the arc
-    gorget_sections = []
-    for i in range(gorget_steps + 1):
-        gorget_sections.append([
-            g_inner_bot[i],
-            g_outer_bot[i],
-            g_outer_mid[i],
-            g_outer_top[i],
-            g_inner_top[i],
-            g_inner_mid[i],
+        g_sections.append([
+            ((r_bot - thick) * ca, (r_bot - thick) * sa, z_bot),
+            (r_bot * ca, r_bot * sa, z_bot),
+            (r_mid * ca, r_mid * sa, z_mid),
+            (r_top * ca, r_top * sa, z_top),
+            ((r_top - thick * 0.75) * ca, (r_top - thick * 0.75) * sa, z_top),
+            ((r_mid - thick) * ca, (r_mid - thick) * sa, z_mid),
         ])
-    kit.append_loft(bm_gorget_bronze, gorget_sections, cap_ends=True, closed_ring=True)
+        g_rim_pts.append((r_top * ca, r_top * sa, z_top + 0.02))
+    kit.append_loft(bm_gorget_bronze, g_sections, cap_ends=True, closed_ring=True)
+    kit.append_tube_curve(bm_gorget_gilt, g_rim_pts, [(0.044, 0.036) for _ in g_rim_pts], sides=6)
 
-    # Flaring gilt top rim crowning the entire gorget
-    rim_rads = [(0.044, 0.036) for _ in g_rim_pts]
-    kit.append_tube_curve(bm_gorget_gilt, g_rim_pts, rim_rads, sides=6)
+    # Twin soaring ancient bronze dorsal war-wings / collar standards framing the head dramatically
+    for side in (-1.0, 1.0):
+        std_in = [
+            (side * 0.56, 0.52, 1.48),
+            (side * 0.72, 0.62, 1.88),
+            (side * 0.88, 0.70, 2.24),
+            (side * 0.96, 0.74, 2.52),
+        ]
+        std_out = [
+            (side * 0.94, 0.56, 1.66),
+            (side * 1.24, 0.68, 2.12),
+            (side * 1.38, 0.78, 2.56),
+            (side * 1.22, 0.80, 2.74),
+        ]
+        kit.append_blade_arc(bm_gorget_bronze, std_in, std_out, [0.042, 0.048, 0.032, 0.012])
+        kit.append_tube_curve(bm_gorget_gilt, std_out, [0.026, 0.032, 0.024, 0.010], sides=5)
 
-    # Front V-shaped throat guard plate (护喉甲) protecting the lower front of the neck
-    kit.append_box(bm_gorget_bronze, (0.46, 0.14, 0.24), location=(0.0, -0.50, 1.38), rotation=(-0.28, 0.0, 0.0), taper=(0.68, 0.75))
-    kit.append_box(bm_gorget_gilt, (0.34, 0.08, 0.10), location=(0.0, -0.56, 1.46), rotation=(-0.28, 0.0, 0.0), taper=(0.55, 0.75))
+    # Sculpted V-shaped front throat guard (护喉甲)
+    kit.append_box(bm_gorget_bronze, (0.44, 0.14, 0.24), location=(0.0, -0.49, 1.46), rotation=(-0.26, 0.0, 0.0), taper=(0.64, 0.72))
+    kit.append_box(bm_gorget_gilt, (0.30, 0.08, 0.10), location=(0.0, -0.55, 1.54), rotation=(-0.26, 0.0, 0.0), taper=(0.52, 0.72))
 
     kit.finish_bmesh("GorgetCollarBronze", bm_gorget_bronze, bronze, parent=torso, bevel_width=0.012, angle_deg=76.0)
-    kit.finish_bmesh("GorgetCollarGilt", bm_gorget_gilt, gilt, parent=torso, bevel_width=0.008, angle_deg=76.0)
+    kit.finish_bmesh("GorgetCollarGilt", bm_gorget_gilt, gilt, parent=torso, bevel_width=0.0)
 
-    # 4. Stacked V-Chevron Lamellar Abdomen Armor (山文甲腹片) tapering into floating stalactites
+    # 4. Crisp Shingled V-Chevron Lamellar Waist Armor (山文甲腹片)
     bm_ab_bronze = bmesh.new()
     bm_ab_gilt = bmesh.new()
     bm_ab_runes = bmesh.new()
 
     ab_tiers = [
-        (0.06, 0.94, 0.62, 0.24, 0.20),
-        (-0.20, 0.84, 0.56, 0.23, 0.21),
-        (-0.46, 0.73, 0.49, 0.22, 0.21),
-        (-0.72, 0.62, 0.42, 0.21, 0.20),
-        (-0.98, 0.50, 0.35, 0.20, 0.18),
+        (0.06, 0.88, 0.56, 0.24, 0.21),
+        (-0.20, 0.76, 0.50, 0.23, 0.22),
+        (-0.46, 0.64, 0.43, 0.22, 0.22),
+        (-0.72, 0.54, 0.37, 0.21, 0.20),
     ]
     for tier_idx, (z_c, rx, ry, h_plate, v_dip) in enumerate(ab_tiers):
-        # Build curved front-and-flank V-chevron armor plate across angle [-155 deg .. -25 deg] (-Y front)
         seg_n = 8
-        a0 = math.radians(-158.0)
-        a1 = math.radians(-22.0)
+        a0, a1 = math.radians(-156.0), math.radians(-24.0)
         plate_sections = []
         gilt_ridge = []
         for s in range(seg_n + 1):
             u = s / seg_n
             a = a0 + (a1 - a0) * u
             ca, sa = math.cos(a), math.sin(a)
-            # Peak V-chevron dip right at front center (u = 0.5)
             v_factor = 1.0 - abs(2.0 * u - 1.0)
             z_off = -v_dip * (v_factor ** 1.15)
-            # Slight downward flare at bottom rim so tiers shingle over each other
-            r_top = 0.96
-            r_bot = 1.07
-            thick = 0.085
-            p_in_t = ((rx * r_top - thick) * ca, (ry * r_top - thick) * sa, z_c + h_plate * 0.5 + z_off)
-            p_out_t = (rx * r_top * ca, ry * r_top * sa, z_c + h_plate * 0.5 + z_off)
-            p_out_b = (rx * r_bot * ca, ry * r_bot * sa, z_c - h_plate * 0.5 + z_off)
-            p_in_b = ((rx * r_bot - thick) * ca, (ry * r_bot - thick) * sa, z_c - h_plate * 0.5 + z_off)
-            plate_sections.append([p_in_t, p_out_t, p_out_b, p_in_b])
-            gilt_ridge.append((rx * (r_bot + 0.025) * ca, ry * (r_bot + 0.025) * sa, z_c - h_plate * 0.42 + z_off))
-
+            r_top, r_bot, thick = 0.96, 1.09, 0.082
+            plate_sections.append([
+                ((rx * r_top - thick) * ca, (ry * r_top - thick) * sa, z_c + h_plate * 0.5 + z_off),
+                (rx * r_top * ca, ry * r_top * sa, z_c + h_plate * 0.5 + z_off),
+                (rx * r_bot * ca, ry * r_bot * sa, z_c - h_plate * 0.5 + z_off),
+                ((rx * r_bot - thick) * ca, (ry * r_bot - thick) * sa, z_c - h_plate * 0.5 + z_off),
+            ])
+            gilt_ridge.append((rx * (r_bot + 0.022) * ca, ry * (r_bot + 0.022) * sa, z_c - h_plate * 0.42 + z_off))
         kit.append_loft(bm_ab_bronze, plate_sections, cap_ends=True, closed_ring=True)
-        # Crisp V-chevron gilt lower border strip on each lamellar belt
-        kit.append_tube_curve(bm_ab_gilt, gilt_ridge, [(0.028, 0.024) for _ in gilt_ridge], sides=5)
+        kit.append_tube_curve(bm_ab_gilt, gilt_ridge, [(0.024, 0.020) for _ in gilt_ridge], sides=5)
 
-        # Central diamond gilt abdomen boss on upper & middle tiers
         if tier_idx in (0, 2):
             kit.append_box(
                 bm_ab_gilt,
-                (0.24 - tier_idx * 0.03, 0.11, 0.22 - tier_idx * 0.02),
-                location=(0.0, -(ry * 1.05), z_c - v_dip * 0.85),
-                rotation=(0.12, 0.0, 0.0),
-                taper=(0.55, 0.65),
+                (0.22 - tier_idx * 0.025, 0.10, 0.22 - tier_idx * 0.02),
+                location=(0.0, -(ry * 1.07), z_c - v_dip * 0.86),
+                rotation=(0.14, 0.0, 0.0),
+                taper=(0.48, 0.62),
             )
 
-    # Glowing cyan abyssal rune fissures peeking around shattered lower waist
+    # Slender hairline ancient rune veins tucked inside the lower waist fracture seam
     for i in range(6):
         ang = (2.0 * math.pi * i) / 6.0 + 0.52
         kit.append_box(
             bm_ab_runes,
-            (0.055, 0.055, 0.54),
-            location=(0.44 * math.cos(ang), 0.34 * math.sin(ang), -1.06),
+            (0.026, 0.028, 0.44),
+            location=(0.38 * math.cos(ang), 0.30 * math.sin(ang), -0.96),
             rotation=(0.08 * math.sin(ang), -0.08 * math.cos(ang), ang),
-            taper=(0.45, 0.45),
+            taper=(0.35, 0.35),
         )
 
     kit.finish_bmesh("AbdomenLamellarBronze", bm_ab_bronze, bronze, parent=torso, bevel_width=0.010, angle_deg=76.0)
-    kit.finish_bmesh("AbdomenLamellarGilt", bm_ab_gilt, gilt, parent=torso, bevel_width=0.006, angle_deg=76.0)
-    kit.finish_bmesh("WaistRuneVeins", bm_ab_runes, rune_glow, parent=torso, bevel_width=0.005, angle_deg=76.0)
+    kit.finish_bmesh("AbdomenLamellarGilt", bm_ab_gilt, gilt, parent=torso, bevel_width=0.0)
+    kit.finish_bmesh("WaistRuneVeins", bm_ab_runes, rune_glow, parent=torso, bevel_width=0.0)
 
-    # 5. Swept Multi-Layered Winged Beast-Head Pauldrons (兽首吞肩飞甲) & Dorsal Spines
+    # 5. Monumental Multi-Tiered Flying-Eave Temple Pauldrons (飞檐吞肩神甲) & Dorsal Spines
     bm_paul_bronze = bmesh.new()
     bm_paul_gilt = bmesh.new()
     bm_paul_glow = bmesh.new()
 
     for side in (-1.0, 1.0):
-        # 3 Sweeping curved winged armor tiers arching over the shoulder
+        # 3 bold monumental curved temple-eave dome-pauldrons arching grandly over the shoulders
         tier_specs = [
-            # (x_in, x_out, z_in, z_out, y_half, arch_h, thick, mat_is_gilt)
-            (0.98, 1.76, 1.02, 0.90, 0.46, 0.16, 0.075, False),
-            (1.04, 1.94, 1.20, 1.18, 0.40, 0.18, 0.068, True),
-            (1.06, 2.08, 1.38, 1.56, 0.32, 0.16, 0.064, False),
+            # (x_in, x_out, z_in, z_out, y_half, arch_h, tip_lift, thick, is_gilt)
+            (0.96, 1.98, 1.06, 0.86, 0.54, 0.28, 0.16, 0.115, False),
+            (1.02, 2.24, 1.26, 1.18, 0.46, 0.30, 0.26, 0.095, True),
+            (1.06, 2.46, 1.44, 1.62, 0.38, 0.26, 0.36, 0.095, False),
         ]
-        for x_in, x_out, z_in, z_out, y_half, arch_h, thick, is_gilt in tier_specs:
+        for x_in, x_out, z_in, z_out, y_half, arch_h, tip_lift, thick, is_gilt in tier_specs:
             target_bm = bm_paul_gilt if is_gilt else bm_paul_bronze
             wing_sections = []
             for s in range(5):
                 u = s / 4.0
-                # Curved sweeping wing profile
                 x = side * (x_in + (x_out - x_in) * u)
-                z = z_in + (z_out - z_in) * (u ** 1.25) + arch_h * math.sin(math.pi * u)
-                yh = y_half * (1.0 - 0.58 * (u ** 1.4))
-                y_shift = -0.06 + 0.10 * u  # Sweeps subtly back toward wingtip
-                t = thick * (1.0 - 0.55 * u)
+                # Bold domed imperial shoulder curve + upturned temple-eave dragon tip
+                z = z_in + (z_out - z_in) * (u ** 1.15) + arch_h * math.sin(math.pi * u) + tip_lift * (u ** 3.0)
+                yh = y_half * (1.0 - 0.62 * (u ** 1.35))
+                y_shift = -0.08 + 0.14 * u
+                t = thick * (1.0 - 0.52 * u)
                 ring = [
-                    (x, y_shift - yh, z - t * 0.4),
-                    (x, y_shift, z + t * 0.7),
-                    (x, y_shift + yh, z - t * 0.4),
-                    (x, y_shift + yh * 0.78, z - t * 1.1),
-                    (x, y_shift, z - t * 0.55),
-                    (x, y_shift - yh * 0.78, z - t * 1.1),
+                    (x, y_shift - yh, z - t * 0.52),
+                    (x, y_shift, z + t * 0.85),
+                    (x, y_shift + yh, z - t * 0.52),
+                    (x, y_shift + yh * 0.78, z - t * 1.25),
+                    (x, y_shift, z - t * 0.62),
+                    (x, y_shift - yh * 0.78, z - t * 1.25),
                 ]
                 if side < 0.0:
                     ring.reverse()
                 wing_sections.append(ring)
             kit.append_loft(target_bm, wing_sections, cap_ends=True, closed_ring=True)
 
-        # Chiseled Taotie Beast-Head Shoulder Mask (兽首吞肩) gripping the upper arm socket
-        bx, by, bz = side * 1.38, -0.34, 1.08
+        # Draped hanging bronze scale-lappet shoulder curtain shielding the upper-arm joint
+        for lp in range(3):
+            lx = side * (1.36 + lp * 0.16)
+            ly = -0.18 + (lp - 1) * 0.22
+            lz = 0.80 - lp * 0.04
+            kit.append_box(
+                bm_paul_bronze,
+                (0.24, 0.12, 0.44),
+                location=(lx, ly, lz),
+                rotation=(0.08 * (lp - 1), side * 0.34, side * 0.22),
+                taper=(0.68, 0.72),
+            )
+            kit.append_box(
+                bm_paul_gilt,
+                (0.18, 0.06, 0.07),
+                location=(lx + side * 0.06, ly - 0.04, lz - 0.18),
+                rotation=(0.08 * (lp - 1), side * 0.34, side * 0.22),
+                taper=(0.75, 0.75),
+            )
+
+        # Deeply chiseled Taotie Beast-Head Shoulder Mask (兽首吞肩) devouring the upper arm
+        bx, by, bz = side * 1.44, -0.34, 1.10
         kit.append_box(
             bm_paul_bronze,
-            (0.44, 0.30, 0.40),
+            (0.48, 0.32, 0.44),
             location=(bx, by, bz),
-            rotation=(0.14, side * -0.26, side * 0.34),
-            taper=(0.66, 0.72),
+            rotation=(0.14, side * -0.24, side * 0.32),
+            taper=(0.62, 0.70),
         )
-        # Beast knitted gilt brow & fang rim
         kit.append_box(
             bm_paul_gilt,
-            (0.46, 0.16, 0.11),
-            location=(bx + side * 0.04, by - 0.12, bz + 0.12),
-            rotation=(0.16, side * -0.28, side * 0.36),
-            taper=(0.75, 0.75),
+            (0.50, 0.17, 0.11),
+            location=(bx + side * 0.04, by - 0.13, bz + 0.13),
+            rotation=(0.16, side * -0.26, side * 0.34),
+            taper=(0.72, 0.72),
         )
-        # Beast twin curved tusks flanking the arm drop
         for fang_s in (-1.0, 1.0):
             f_pts = [
-                (bx + side * 0.08 + fang_s * 0.11, by - 0.08, bz - 0.12),
-                (bx + side * 0.14 + fang_s * 0.13, by - 0.14, bz - 0.24),
-                (bx + side * 0.12 + fang_s * 0.09, by - 0.16, bz - 0.34),
+                (bx + side * 0.08 + fang_s * 0.12, by - 0.09, bz - 0.13),
+                (bx + side * 0.14 + fang_s * 0.14, by - 0.15, bz - 0.27),
+                (bx + side * 0.12 + fang_s * 0.09, by - 0.17, bz - 0.38),
             ]
             kit.append_tube_curve(bm_paul_gilt, f_pts, [0.036, 0.026, 0.008], sides=5)
 
-        # Fierce glowing beast eyes on pauldron front
+        # Narrow fierce burning beast eyes on shoulder mask
         for eye_s in (-1.0, 1.0):
             kit.append_box(
                 bm_paul_glow,
-                (0.11, 0.06, 0.055),
-                location=(bx + side * 0.06 + eye_s * 0.10, by - 0.14, bz + 0.03),
+                (0.10, 0.05, 0.036),
+                location=(bx + side * 0.06 + eye_s * 0.11, by - 0.15, bz + 0.03),
                 rotation=(0.12, side * -0.22, side * 0.34),
             )
 
-        # Smooth 6-station sweeping gilt shoulder horn soaring outward and upward
+        # Soaring fluted gilt shoulder dragon-horn curling grandly skyward
         sh_horn_pts = [
-            (side * 1.34, -0.02, 1.38),
-            (side * 1.62, -0.08, 1.50),
-            (side * 1.88, -0.10, 1.66),
-            (side * 2.08, -0.04, 1.86),
-            (side * 2.18, 0.06, 2.08),
-            (side * 2.14, 0.14, 2.24),
+            (side * 1.40, -0.02, 1.44),
+            (side * 1.76, -0.08, 1.58),
+            (side * 2.10, -0.08, 1.80),
+            (side * 2.34, 0.02, 2.08),
+            (side * 2.42, 0.12, 2.36),
+            (side * 2.32, 0.18, 2.56),
         ]
-        sh_horn_rads = [(0.11, 0.085), (0.095, 0.075), (0.076, 0.060), (0.054, 0.042), (0.030, 0.024), (0.010, 0.010)]
-        kit.append_tube_curve(bm_paul_gilt, sh_horn_pts, sh_horn_rads, sides=6)
+        sh_horn_rads = [(0.115, 0.088), (0.098, 0.076), (0.078, 0.062), (0.056, 0.044), (0.032, 0.026), (0.010, 0.010)]
+        kit.append_tube_curve(bm_paul_gilt, sh_horn_pts, sh_horn_rads, sides=6, flute_amp=0.10, flute_freq=3)
 
-    # Sculpted curved dorsal spine blades along +Y back
+    # Swept bronze dorsal spine blades along +Y back
     for i in range(6):
-        z_base = -0.78 + i * 0.42
-        len_b = 0.36 + i * 0.05
+        z_base = -0.74 + i * 0.44
+        len_b = 0.38 + i * 0.06
         in_pts = [
-            (0.0, 0.44 + i * 0.04, z_base - 0.12),
-            (0.0, 0.48 + i * 0.04, z_base + 0.02),
-            (0.0, 0.44 + i * 0.04, z_base + 0.16),
+            (0.0, 0.42 + i * 0.04, z_base - 0.12),
+            (0.0, 0.46 + i * 0.04, z_base + 0.02),
+            (0.0, 0.42 + i * 0.04, z_base + 0.16),
         ]
         out_pts = [
-            (0.0, 0.44 + i * 0.04 + len_b * 0.55, z_base - 0.02),
-            (0.0, 0.48 + i * 0.04 + len_b, z_base + 0.18),
-            (0.0, 0.44 + i * 0.04 + len_b * 0.42, z_base + 0.24),
+            (0.0, 0.42 + i * 0.04 + len_b * 0.55, z_base - 0.02),
+            (0.0, 0.46 + i * 0.04 + len_b, z_base + 0.18),
+            (0.0, 0.42 + i * 0.04 + len_b * 0.42, z_base + 0.26),
         ]
-        target_bm = bm_paul_gilt if i % 2 == 1 else bm_paul_bronze
-        kit.append_blade_arc(target_bm, in_pts, out_pts, [0.045, 0.065, 0.024])
+        kit.append_blade_arc(bm_paul_gilt if i % 2 == 1 else bm_paul_bronze, in_pts, out_pts, [0.042, 0.060, 0.022])
 
-    kit.finish_bmesh("PauldronsAndSpinesBronze", bm_paul_bronze, bronze, parent=torso, bevel_width=0.014, angle_deg=38.0)
-    kit.finish_bmesh("PauldronsAndSpinesGilt", bm_paul_gilt, gilt, parent=torso, bevel_width=0.008, angle_deg=76.0)
+    kit.finish_bmesh("PauldronsAndSpinesBronze", bm_paul_bronze, bronze, parent=torso, bevel_width=0.014, angle_deg=42.0)
+    kit.finish_bmesh("PauldronsAndSpinesGilt", bm_paul_gilt, gilt, parent=torso, bevel_width=0.0)
     kit.finish_bmesh("PauldronBeastEyes", bm_paul_glow, core_glow, parent=torso, bevel_width=0.0)
 
-    # 6. Shattered floating lower waist tassets & suspended abyssal stone stalactites
+    # 6. Articulated SpineLower Child Pivot: Flared Shattered Bronze War-Skirt, Broken Chains & Obsidian Monoliths
+    spine_lower = kit.make_pivot("SpineLower", location=(0.0, 0.0, -0.84), parent=torso)
+
+    bm_skirt_bronze = bmesh.new()
+    bm_skirt_gilt = bmesh.new()
     bm_ruin_stone = bmesh.new()
-    bm_ruin_bronze = bmesh.new()
-    for i in range(7):
-        ang = (2.0 * math.pi * i) / 7.0 + 0.22
-        rad = 0.56 + (i % 2) * 0.18
-        target_bm = bm_ruin_stone if i % 2 == 0 else bm_ruin_bronze
+    bm_ruin_glow = bmesh.new()
+
+    # 6 dramatic flaring bronze tasset war-skirt panels (山文碎裂战裙甲片) replacing crude dangling rocks!
+    for i in range(6):
+        ang = (2.0 * math.pi * i) / 6.0 - math.pi * 0.5
+        ca, sa = math.cos(ang), math.sin(ang)
+        is_front_back = i in (0, 3)
+        panel_w = 0.40 if is_front_back else 0.34
+        panel_h = 0.96 if is_front_back else 0.84
+        r0 = 0.50
+        r1 = 0.78 if is_front_back else 0.72
+        tx, ty = -sa, ca  # Tangent vector
+        # Sculpted tapered armor skirt tasset flaring outward as it hangs
+        t_sections = []
+        for s_idx, (u, rad_u, w_sc, thick_u) in enumerate([
+            (0.0, r0, 0.85, 0.065),
+            (0.35, r0 + (r1 - r0) * 0.42, 1.00, 0.060),
+            (0.75, r0 + (r1 - r0) * 0.85, 0.82, 0.048),
+            (1.0, r1 + 0.06, 0.22, 0.020),
+        ]):
+            z = 0.14 - panel_h * u
+            hw = panel_w * 0.5 * w_sc
+            cx, cy = rad_u * ca, rad_u * sa
+            ring = [
+                (cx - tx * hw, cy - ty * hw, z),
+                (cx + ca * 0.04, cy + sa * 0.04, z),
+                (cx + tx * hw, cy + ty * hw, z),
+                (cx + tx * hw * 0.85 - ca * thick_u, cy + ty * hw * 0.85 - sa * thick_u, z),
+                (cx - tx * hw * 0.85 - ca * thick_u, cy - ty * hw * 0.85 - sa * thick_u, z),
+            ]
+            t_sections.append(ring)
+        kit.append_loft(bm_skirt_bronze, t_sections, cap_ends=True, closed_ring=True)
+
+        # Raised gilt vertical crest spine & flared lower chevron rim on each tasset panel
+        kit.append_tube_curve(
+            bm_skirt_gilt,
+            [
+                ((r0 + 0.03) * ca, (r0 + 0.03) * sa, 0.10),
+                ((r0 + (r1 - r0) * 0.55 + 0.04) * ca, (r0 + (r1 - r0) * 0.55 + 0.04) * sa, 0.14 - panel_h * 0.52),
+                ((r1 + 0.06) * ca, (r1 + 0.06) * sa, 0.14 - panel_h * 0.96),
+            ],
+            [0.024, 0.030, 0.012],
+            sides=5,
+        )
+
+    # 2 symmetrically paired front hanging forged antique-gilt bronze chains flanking the war-skirt
+    for ang_deg in (-132.0, -48.0):
+        ang = math.radians(ang_deg)
+        ca, sa = math.cos(ang), math.sin(ang)
+        kit.append_chain_strand(
+            bm_skirt_gilt,
+            start=(0.56 * ca, 0.48 * sa, -0.16),
+            end=(0.76 * ca, 0.64 * sa, -1.32),
+            links=5,
+            link_w=0.062,
+            wire_r=0.016,
+            sag=0.05,
+        )
+
+    # Slender jagged obsidian-basalt monolithic spires descending cleanly beneath the war-skirt
+    for i in range(6):
+        ang = (2.0 * math.pi * i) / 6.0 + 0.30
+        rad = 0.54 + (i % 2) * 0.22
         kit.append_ruin_shard(
-            target_bm,
-            radius=0.21 + (i % 3) * 0.05,
-            height=0.92 + (i % 2) * 0.34,
-            sides=6,
-            seed=i + 11,
-            location=(rad * math.cos(ang), rad * math.sin(ang), -1.56 - (i % 3) * 0.24),
+            bm_ruin_stone,
+            radius=0.14 + (i % 3) * 0.035,
+            height=1.08 + (i % 2) * 0.38,
+            sides=5,
+            seed=i + 17,
+            location=(rad * math.cos(ang), rad * math.sin(ang), -0.96 - (i % 3) * 0.24),
             rotation=(0.14 * math.sin(i), 0.16 * math.cos(i), ang),
         )
-    # Central broken abyssal spine tail stalactite
-    kit.append_ruin_shard(bm_ruin_stone, radius=0.31, height=1.52, sides=7, seed=99, location=(0.0, 0.04, -1.96))
+    # Central razor-tapered shattered obsidian-bronze spine monolith
+    kit.append_ruin_shard(bm_ruin_stone, radius=0.22, height=1.82, sides=6, seed=99, location=(0.0, 0.04, -1.28))
+    # Subtle inner glowing lava fissure deep inside the shattered spine core
+    kit.append_box(bm_ruin_glow, (0.04, 0.04, 0.72), location=(0.0, -0.14, -0.82), taper=(0.25, 0.25))
 
-    kit.finish_bmesh("LowerRuinShardsStone", bm_ruin_stone, stone, parent=torso, bevel_width=0.012, angle_deg=32.0)
-    kit.finish_bmesh("LowerRuinShardsBronze", bm_ruin_bronze, bronze, parent=torso, bevel_width=0.012, angle_deg=32.0)
+    kit.finish_bmesh("LowerRuinShardsBronze", bm_skirt_bronze, bronze, parent=spine_lower, bevel_width=0.0)
+    kit.finish_bmesh("LowerWarSkirtGilt", bm_skirt_gilt, gilt, parent=spine_lower, bevel_width=0.0)
+    kit.finish_bmesh("LowerRuinShardsStone", bm_ruin_stone, stone, parent=spine_lower, bevel_width=0.0)
+    kit.finish_bmesh("LowerSpineFissure", bm_ruin_glow, core_glow, parent=spine_lower, bevel_width=0.0)
 
-    # 7. Articulated FurnaceHeart brought cleanly forward (y = -0.58) inside recessed arched chest cavity
-    heart = kit.make_pivot("FurnaceHeart", location=(0.0, -0.58, 0.56), parent=torso)
+    # 7. Multi-Layered Caged Celestial Star-Furnace (FurnaceHeart) nested deep inside the chest vault
+    heart = kit.make_pivot("FurnaceHeart", location=(0.0, -0.56, 0.58), parent=torso)
 
-    # Sculpted multi-faceted octahedral/icosahedral furnace gem core
+    # Compact blazing faceted solar star-crystal core (smaller & richer so it burns INSIDE the cage instead of blowing out!)
     bm_gem = bmesh.new()
-    bmesh.ops.create_icosphere(bm_gem, subdivisions=1, radius=0.28)
-    # Faceted vertical octahedral crystal spires emerging from the furnace core (+X, +Y, -X, -Y CCW)
+    bmesh.ops.create_icosphere(bm_gem, subdivisions=1, radius=0.19)
     oct_sections = [
-        [(0.014, 0.0, -0.40), (0.0, 0.014, -0.40), (-0.014, 0.0, -0.40), (0.0, -0.014, -0.40)],
-        [(0.22, 0.0, 0.0), (0.0, 0.22, 0.0), (-0.22, 0.0, 0.0), (0.0, -0.22, 0.0)],
-        [(0.014, 0.0, 0.40), (0.0, 0.014, 0.40), (-0.014, 0.0, 0.40), (0.0, -0.014, 0.40)],
+        [(0.010, 0.0, -0.34), (0.0, 0.010, -0.34), (-0.010, 0.0, -0.34), (0.0, -0.010, -0.34)],
+        [(0.16, 0.0, 0.0), (0.0, 0.16, 0.0), (-0.16, 0.0, 0.0), (0.0, -0.16, 0.0)],
+        [(0.010, 0.0, 0.34), (0.0, 0.010, 0.34), (-0.010, 0.0, 0.34), (0.0, -0.010, 0.34)],
     ]
     kit.append_loft(bm_gem, oct_sections, cap_ends=True, closed_ring=True)
-    kit.finish_bmesh("FurnaceCoreGem", bm_gem, core_glow, parent=heart, bevel_width=0.005, angle_deg=32.0)
+    kit.finish_bmesh("FurnaceCoreGem", bm_gem, core_glow, parent=heart, bevel_width=0.004, angle_deg=34.0)
 
-    # 3 intersecting tilted gilt armillary gimbal rings cleanly orbiting FurnaceCoreGem
+    # Dark bronze outer containment cage ribs framing the inner star-core for dramatic high-contrast silhouette!
+    bm_cage = bmesh.new()
+    for c_ang in (0.0, math.pi / 3.0, 2.0 * math.pi / 3.0):
+        steps = 12
+        rad = 0.29
+        c_pts = [(rad * math.cos(2.0 * math.pi * s / steps), 0.0, rad * math.sin(2.0 * math.pi * s / steps)) for s in range(steps)]
+        xf = Euler((0.25, c_ang, 0.18), "XYZ").to_matrix().to_4x4()
+        kit.append_tube_curve(bm_cage, c_pts, [(0.022, 0.018)] * steps, sides=4, xform=xf, closed_loop=True)
+    kit.finish_bmesh("FurnaceCageBronze", bm_cage, bronze, parent=heart, bevel_width=0.0)
+
+    # 3 crisp interlocking gilded armillary gimbal rings with sharp meridian spikes
     bm_gimbals = bmesh.new()
     gimbal_specs = [
-        (0.36, (0.38, 0.22, 0.0), 0.028),
-        (0.41, (-0.44, 0.52, 1.05), 0.026),
-        (0.45, (1.08, -0.34, 0.48), 0.024),
+        (0.36, (0.36, 0.24, 0.0), 0.024),
+        (0.42, (-0.48, 0.54, 1.05), 0.022),
+        (0.47, (1.10, -0.34, 0.46), 0.020),
     ]
     for rad, rot, tube_r in gimbal_specs:
-        steps = 20
+        steps = 14
         ring_pts = [(rad * math.cos(2.0 * math.pi * s / steps), 0.0, rad * math.sin(2.0 * math.pi * s / steps)) for s in range(steps)]
         xform = Euler(rot, "XYZ").to_matrix().to_4x4()
-        kit.append_tube_curve(bm_gimbals, ring_pts, [(tube_r, tube_r * 0.78) for _ in ring_pts], sides=6, xform=xform, closed_loop=True)
-        # 4 cardinal gilt rivet bosses on each gimbal ring
+        kit.append_tube_curve(bm_gimbals, ring_pts, [(tube_r, tube_r * 0.72) for _ in ring_pts], sides=5, xform=xform, closed_loop=True)
         for c_idx in range(4):
             ca = c_idx * math.pi * 0.5
-            p_boss = xform @ Vector((rad * math.cos(ca), 0.0, rad * math.sin(ca)))
-            kit.append_box(bm_gimbals, (0.055, 0.055, 0.055), location=p_boss, rotation=rot)
+            p_boss = xform @ Vector(((rad + 0.03) * math.cos(ca), 0.0, (rad + 0.03) * math.sin(ca)))
+            kit.append_box(bm_gimbals, (0.048, 0.048, 0.068), location=p_boss, rotation=rot, taper=(0.35, 0.35))
 
-    kit.finish_bmesh("FurnaceGimbalRings", bm_gimbals, gilt, parent=heart, bevel_width=0.005, angle_deg=76.0)
+    kit.finish_bmesh("FurnaceGimbalRings", bm_gimbals, gilt, parent=heart, bevel_width=0.0)
 
     return torso, heart
 
 
 def build_head_crown(torso, mats):
+    """Build a solemn, elongated Sanxingdui / Shang-Zhou bronze deity mask & soaring Tianmen pagoda crown."""
     bronze = mats["BossBronzeDark"]
     gilt = mats["BossBronzeGilt"]
     core_glow = mats["BossCoreGlow"]
     rune_glow = mats["BossRuneGlow"]
 
-    head = kit.make_pivot("HeadCrown", location=(0.0, -0.14, 1.66), parent=torso)
+    head = kit.make_pivot("HeadCrown", location=(0.0, -0.14, 1.74), parent=torso)
 
     bm_head_bronze = bmesh.new()
     bm_head_gilt = bmesh.new()
     bm_head_core = bmesh.new()
     bm_head_rune = bmesh.new()
 
-    # 1. Sculpted angular armored helmet cranium (tapered jaw, sculpted cheekbones, ridged back)
+    # 1. Gaunt, majestic angular deity cranium (taller & nobler than a boxy robot helmet)
     cranium_specs = [
-        (0.20, 0.24, -0.18, 0.78),
-        (0.32, 0.34, 0.04, 0.76),
-        (0.39, 0.40, 0.28, 0.74),
-        (0.41, 0.42, 0.48, 0.78),
-        (0.30, 0.34, 0.66, 0.84),
-        (0.14, 0.18, 0.74, 0.90),
+        (0.20, 0.24, -0.22, 0.76),
+        (0.32, 0.35, 0.02, 0.74),
+        (0.41, 0.42, 0.30, 0.72),
+        (0.44, 0.44, 0.54, 0.76),
+        (0.32, 0.36, 0.74, 0.82),
+        (0.15, 0.19, 0.84, 0.88),
     ]
-    cranium_sections = [_torso_ring(rx, ry, z, front_flat=ff) for rx, ry, z, ff in cranium_specs]
+    cranium_sections = [_torso_ring(rx, ry, z, front_flat=ff, facet=0.07) for rx, ry, z, ff in cranium_specs]
     kit.append_loft(bm_head_bronze, cranium_sections, cap_ends=True, closed_ring=True)
 
-    # 2. Fierce Chiseled Taotie / Nuo War-Mask facing -Y
-    # Angular sculpted cheek armor blades flaring outward & sweeping down to fierce jaw corners
+    # 2. Solemn Chiseled Sanxingdui / Shang-Zhou War-Mask facing -Y
     for side in (-1.0, 1.0):
+        # Sweeping high Sanxingdui bronze temple cheek-wings (青铜面具展翼颊甲)
         cheek_in = [
-            (side * 0.14, -0.34, -0.12),
-            (side * 0.20, -0.38, 0.06),
-            (side * 0.22, -0.36, 0.22),
+            (side * 0.14, -0.36, -0.16),
+            (side * 0.21, -0.40, 0.06),
+            (side * 0.24, -0.38, 0.26),
         ]
         cheek_out = [
-            (side * 0.44, -0.22, -0.14),
-            (side * 0.54, -0.18, 0.08),
-            (side * 0.46, -0.20, 0.26),
+            (side * 0.46, -0.20, -0.14),
+            (side * 0.64, -0.12, 0.14),
+            (side * 0.56, -0.14, 0.36),
         ]
-        kit.append_blade_arc(bm_head_bronze, cheek_in, cheek_out, [0.052, 0.070, 0.048])
+        kit.append_blade_arc(bm_head_bronze, cheek_in, cheek_out, [0.050, 0.068, 0.044])
 
-        # Gilt flaring cheek highlight edge
+        # Gilded Shang-Zhou cheekbone scroll trim
         cheek_trim = [
-            (side * 0.22, -0.39, -0.10),
-            (side * 0.45, -0.24, -0.06),
-            (side * 0.53, -0.19, 0.10),
+            (side * 0.20, -0.41, -0.12),
+            (side * 0.48, -0.22, -0.02),
+            (side * 0.62, -0.13, 0.18),
         ]
-        kit.append_tube_curve(bm_head_gilt, cheek_trim, [0.024, 0.030, 0.018], sides=5)
+        kit.append_tube_curve(bm_head_gilt, cheek_trim, [0.022, 0.028, 0.016], sides=5)
 
-        # Dramatic knitted gilt brow-arches sweeping down to nose bridge and flaring fiercely outward-up
+        # Towering fierce knitted bronze-gilt brow ridges overhanging deep shadowed eye-caverns
         brow_pts = [
-            (side * 0.04, -0.43, 0.27),
-            (side * 0.15, -0.45, 0.32),
-            (side * 0.30, -0.41, 0.38),
-            (side * 0.44, -0.30, 0.46),
-            (side * 0.52, -0.18, 0.52),
+            (side * 0.04, -0.47, 0.28),
+            (side * 0.17, -0.49, 0.34),
+            (side * 0.34, -0.44, 0.42),
+            (side * 0.50, -0.30, 0.52),
+            (side * 0.60, -0.16, 0.58),
         ]
-        brow_rads = [(0.042, 0.032), (0.056, 0.042), (0.052, 0.038), (0.038, 0.028), (0.014, 0.012)]
+        brow_rads = [(0.044, 0.036), (0.058, 0.046), (0.054, 0.040), (0.038, 0.028), (0.014, 0.012)]
         kit.append_tube_curve(bm_head_gilt, brow_pts, brow_rads, sides=6)
 
-        # Fierce slanted glowing lateral eyes set deep beneath knitted brow-arches
-        eye_in = [(side * 0.08, -0.39, 0.20), (side * 0.28, -0.34, 0.26)]
-        eye_out = [(side * 0.11, -0.41, 0.25), (side * 0.31, -0.35, 0.31)]
-        kit.append_blade_arc(bm_head_core, eye_in, eye_out, [0.028, 0.024])
+        # Razor-sharp narrow slanted molten eye-slits deep under the overhanging brow (ancient terror, zero cartoon blocks!)
+        eye_in = [(side * 0.08, -0.41, 0.22), (side * 0.31, -0.35, 0.29)]
+        eye_out = [(side * 0.10, -0.42, 0.25), (side * 0.34, -0.36, 0.32)]
+        kit.append_blade_arc(bm_head_core, eye_in, eye_out, [0.016, 0.014])
 
-        # Upper bronze mask fang-plate flanking the jaw
+        # Ceremonial bronze mask fangs flanking the solemn jaw
         fang_pts = [
-            (side * 0.12, -0.37, 0.05),
-            (side * 0.15, -0.40, -0.05),
-            (side * 0.11, -0.38, -0.14),
+            (side * 0.13, -0.38, 0.04),
+            (side * 0.16, -0.42, -0.08),
+            (side * 0.11, -0.40, -0.18),
         ]
-        kit.append_tube_curve(bm_head_gilt, fang_pts, [0.028, 0.024, 0.010], sides=5)
+        kit.append_tube_curve(bm_head_gilt, fang_pts, [0.026, 0.022, 0.008], sides=5)
 
-    # Dark recessed sharp nasal ridge + bronze bridge
-    nasal_pts = [
-        (0.0, -0.42, 0.32),
-        (0.0, -0.45, 0.20),
-        (0.0, -0.43, 0.08),
-    ]
-    kit.append_tube_curve(bm_head_bronze, nasal_pts, [(0.046, 0.042), (0.054, 0.048), (0.038, 0.034)], sides=6)
-    kit.append_tube_curve(bm_head_gilt, [(0.0, -0.44, 0.31), (0.0, -0.47, 0.17)], [0.018, 0.014], sides=5)
+        # Swept gilded Sanxingdui ear-wing crest flaring gracefully behind the temples
+        ear_in = [(side * 0.42, -0.10, 0.06), (side * 0.46, -0.06, 0.24), (side * 0.42, -0.02, 0.40)]
+        ear_out = [(side * 0.62, -0.02, 0.14), (side * 0.72, 0.06, 0.34), (side * 0.58, 0.08, 0.50)]
+        kit.append_blade_arc(bm_head_gilt, ear_in, ear_out, [0.018, 0.024, 0.012])
 
-    # Fierce angular bronze lower jaw / chiseled war-mask chin guard
+    # Sharp architectural bronze nasal ridge + gilt midline crest
+    nasal_pts = [(0.0, -0.44, 0.36), (0.0, -0.49, 0.22), (0.0, -0.45, 0.06)]
+    kit.append_tube_curve(bm_head_bronze, nasal_pts, [(0.044, 0.044), (0.056, 0.052), (0.036, 0.034)], sides=6)
+    kit.append_tube_curve(bm_head_gilt, [(0.0, -0.47, 0.35), (0.0, -0.51, 0.18)], [0.018, 0.014], sides=5)
+
+    # Stern chiseled bronze ritual war-jaw + pointed goatee chin-fin (镇魂颌甲)
     jaw_sections = [
-        [(-0.08, -0.38, -0.22), (0.0, -0.44, -0.24), (0.08, -0.38, -0.22), (0.06, -0.24, -0.20), (-0.06, -0.24, -0.20)],
-        [(-0.22, -0.36, -0.08), (0.0, -0.45, -0.10), (0.22, -0.36, -0.08), (0.18, -0.22, -0.06), (-0.18, -0.22, -0.06)],
-        [(-0.24, -0.34, 0.05), (0.0, -0.41, 0.04), (0.24, -0.34, 0.05), (0.20, -0.22, 0.06), (-0.20, -0.22, 0.06)],
+        [(-0.07, -0.38, -0.30), (0.0, -0.46, -0.34), (0.07, -0.38, -0.30), (0.05, -0.25, -0.26), (-0.05, -0.25, -0.26)],
+        [(-0.22, -0.38, -0.10), (0.0, -0.47, -0.12), (0.22, -0.38, -0.10), (0.18, -0.22, -0.08), (-0.18, -0.22, -0.08)],
+        [(-0.25, -0.35, 0.06), (0.0, -0.42, 0.05), (0.25, -0.35, 0.06), (0.21, -0.22, 0.07), (-0.21, -0.22, 0.07)],
     ]
     kit.append_loft(bm_head_bronze, jaw_sections, cap_ends=True, closed_ring=True)
-    # Gilt chin crest edge
-    kit.append_box(bm_head_gilt, (0.16, 0.08, 0.09), location=(0.0, -0.42, -0.16), rotation=(0.24, 0.0, 0.0), taper=(0.45, 0.65))
+    kit.append_box(bm_head_gilt, (0.14, 0.08, 0.14), location=(0.0, -0.44, -0.22), rotation=(0.22, 0.0, 0.0), taper=(0.35, 0.55))
 
-    # Diamond-Bezeled Vertical Third Celestial Eye (天眼)
-    # Raised gilt diamond bezel framing the vertical cyan gem
+    # Slender Diamond-Bezeled Vertical Celestial Third Eye (天眼)
     bezel_pts = [
-        (0.0, -0.43, 0.33),
-        (0.095, -0.41, 0.46),
-        (0.0, -0.42, 0.59),
-        (-0.095, -0.41, 0.46),
+        (0.0, -0.45, 0.36),
+        (0.085, -0.43, 0.50),
+        (0.0, -0.44, 0.64),
+        (-0.085, -0.43, 0.50),
     ]
-    kit.append_tube_curve(bm_head_gilt, bezel_pts, [(0.022, 0.022) for _ in bezel_pts], sides=5, closed_loop=True)
+    kit.append_tube_curve(bm_head_gilt, bezel_pts, [(0.020, 0.020) for _ in bezel_pts], sides=5, closed_loop=True)
 
-    # Faceted glowing vertical Third Eye crystal inside bezel (+X, +Y, -X, -Y CCW)
     eye3_sections = [
-        [(0.008, -0.42, 0.36), (0.0, -0.412, 0.36), (-0.008, -0.42, 0.36), (0.0, -0.428, 0.36)],
-        [(0.056, -0.41, 0.46), (0.0, -0.38, 0.46), (-0.056, -0.41, 0.46), (0.0, -0.465, 0.46)],
-        [(0.008, -0.42, 0.56), (0.0, -0.412, 0.56), (-0.008, -0.42, 0.56), (0.0, -0.428, 0.56)],
+        [(0.006, -0.44, 0.39), (0.0, -0.434, 0.39), (-0.006, -0.44, 0.39), (0.0, -0.446, 0.39)],
+        [(0.044, -0.43, 0.50), (0.0, -0.40, 0.50), (-0.044, -0.43, 0.50), (0.0, -0.475, 0.50)],
+        [(0.006, -0.44, 0.61), (0.0, -0.434, 0.61), (-0.006, -0.44, 0.61), (0.0, -0.446, 0.61)],
     ]
     kit.append_loft(bm_head_rune, eye3_sections, cap_ends=True, closed_ring=True)
 
-    # 3. 6-Station Sweeping Curved Dragon Horns with Secondary Branching Rear Tine (双龙分岔巨角)
+    # 3. Sculpted Fluted Ancient Dragon Horns (双龙分岔巨角) sweeping grandly upward and back (NOT thin antennae!)
     for side in (-1.0, 1.0):
-        # Ornate bronze horn-root socket collar
         kit.append_box(
             bm_head_bronze,
-            (0.20, 0.20, 0.16),
-            location=(side * 0.36, -0.04, 0.50),
-            rotation=(0.15, side * -0.58, 0.0),
-            taper=(0.76, 0.76),
+            (0.22, 0.22, 0.18),
+            location=(side * 0.38, -0.02, 0.56),
+            rotation=(0.14, side * -0.52, 0.0),
+            taper=(0.74, 0.74),
         )
-        # Main 6-station sweeping curved dragon horn
+        # Boldly proportioned fluted dragon horn arching upward and framing the pagoda crown
         horn_pts = [
-            (side * 0.34, -0.06, 0.48),
-            (side * 0.58, -0.02, 0.62),
-            (side * 0.82, 0.08, 0.84),
-            (side * 1.02, 0.20, 1.12),
-            (side * 1.12, 0.28, 1.40),
-            (side * 1.06, 0.30, 1.62),
+            (side * 0.36, -0.04, 0.54),
+            (side * 0.62, 0.02, 0.72),
+            (side * 0.84, 0.12, 1.00),
+            (side * 0.96, 0.22, 1.34),
+            (side * 0.94, 0.28, 1.68),
+            (side * 0.80, 0.26, 1.94),
         ]
-        horn_rads = [(0.120, 0.100), (0.104, 0.088), (0.086, 0.072), (0.066, 0.056), (0.044, 0.036), (0.016, 0.016)]
-        kit.append_tube_curve(bm_head_gilt, horn_pts, horn_rads, sides=8)
+        horn_rads = [(0.132, 0.106), (0.112, 0.092), (0.090, 0.074), (0.068, 0.056), (0.044, 0.036), (0.014, 0.014)]
+        kit.append_tube_curve(bm_head_gilt, horn_pts, horn_rads, sides=8, flute_amp=0.11, flute_freq=4)
 
-        # Secondary branching rear tine sprouting from station 3
+        # Branching rear dragon tine
         tine_pts = [
-            (side * 0.78, 0.08, 0.82),
-            (side * 0.90, 0.24, 0.96),
-            (side * 0.98, 0.40, 1.14),
-            (side * 0.96, 0.50, 1.32),
+            (side * 0.80, 0.12, 0.98),
+            (side * 0.96, 0.28, 1.14),
+            (side * 1.06, 0.44, 1.36),
+            (side * 1.02, 0.54, 1.56),
         ]
-        tine_rads = [(0.066, 0.058), (0.050, 0.044), (0.034, 0.028), (0.014, 0.014)]
-        kit.append_tube_curve(bm_head_gilt, tine_pts, tine_rads, sides=8)
+        tine_rads = [(0.066, 0.056), (0.050, 0.042), (0.032, 0.026), (0.012, 0.012)]
+        kit.append_tube_curve(bm_head_gilt, tine_pts, tine_rads, sides=6)
 
-    # 4. Tianmen Imperial Crown (冲天断冕): Tiered gilded diadem arch + 3 sharp vertical spires + winged crown fins
+    # 4. Towering Imperial Tianmen Pagoda Crown (天门神冕): Tiered diadem + Twin Heavenly Gate Pillars + Central Spire
     diadem_steps = 10
-    diadem_pts = []
-    diadem_rads = []
+    diadem_pts, diadem_rads = [], []
     for i in range(diadem_steps + 1):
         u = i / diadem_steps
-        a = math.radians(-168.0 + 156.0 * u)  # Wraps across front forehead & temples (-Y)
+        a = math.radians(-168.0 + 156.0 * u)
         ca, sa = math.cos(a), math.sin(a)
         center_peak = 1.0 - abs(2.0 * u - 1.0)
-        z = 0.54 + 0.14 * (center_peak ** 1.3)
-        r = 0.43 + 0.03 * center_peak
+        z = 0.58 + 0.16 * (center_peak ** 1.3)
+        r = 0.46 + 0.035 * center_peak
         diadem_pts.append((r * ca, r * sa, z))
-        diadem_rads.append((0.042 + 0.016 * center_peak, 0.034 + 0.010 * center_peak))
+        diadem_rads.append((0.044 + 0.018 * center_peak, 0.036 + 0.012 * center_peak))
     kit.append_tube_curve(bm_head_gilt, diadem_pts, diadem_rads, sides=6)
 
-    # Bronze tiered crown base block resting behind the diadem
-    kit.append_box(bm_head_bronze, (0.58, 0.28, 0.22), location=(0.0, -0.08, 0.68), rotation=(-0.08, 0.0, 0.0), taper=(0.76, 0.78))
+    # Tiered architectural bronze pagoda crown pediment + gracefully arched flying-eave diadem crest
+    kit.append_box(bm_head_bronze, (0.58, 0.28, 0.22), location=(0.0, -0.08, 0.74), rotation=(-0.06, 0.0, 0.0), taper=(0.72, 0.76))
+    eave_pts = [
+        (-0.50, -0.12, 0.98),
+        (-0.28, -0.16, 0.86),
+        (0.0, -0.19, 0.92),
+        (0.28, -0.16, 0.86),
+        (0.50, -0.12, 0.98),
+    ]
+    kit.append_tube_curve(bm_head_gilt, eave_pts, [0.022, 0.040, 0.052, 0.040, 0.022], sides=5)
 
-    # Central Sovereign Tianmen Spire (tall multi-station tapered blade spire + glowing cyan rune slit)
+    # Central Sovereign Tianmen Spire with recessed hairline rune channel
     spire_c_sections = [
-        [(-0.11, -0.14, 0.66), (0.0, -0.20, 0.66), (0.11, -0.14, 0.66), (0.08, -0.04, 0.66), (-0.08, -0.04, 0.66)],
-        [(-0.13, -0.13, 0.96), (0.0, -0.21, 0.96), (0.13, -0.13, 0.96), (0.09, -0.03, 0.96), (-0.09, -0.03, 0.96)],
-        [(-0.08, -0.11, 1.34), (0.0, -0.17, 1.34), (0.08, -0.11, 1.34), (0.06, -0.04, 1.34), (-0.06, -0.04, 1.34)],
-        [(-0.012, -0.09, 1.70), (0.0, -0.12, 1.70), (0.012, -0.09, 1.70), (0.01, -0.07, 1.70), (-0.01, -0.07, 1.70)],
+        [(-0.12, -0.14, 0.78), (0.0, -0.22, 0.78), (0.12, -0.14, 0.78), (0.09, -0.04, 0.78), (-0.09, -0.04, 0.78)],
+        [(-0.14, -0.13, 1.12), (0.0, -0.22, 1.12), (0.14, -0.13, 1.12), (0.10, -0.03, 1.12), (-0.10, -0.03, 1.12)],
+        [(-0.08, -0.11, 1.54), (0.0, -0.18, 1.54), (0.08, -0.11, 1.54), (0.06, -0.04, 1.54), (-0.06, -0.04, 1.54)],
+        [(-0.010, -0.09, 1.98), (0.0, -0.12, 1.98), (0.010, -0.09, 1.98), (0.008, -0.07, 1.98), (-0.008, -0.07, 1.98)],
     ]
     kit.append_loft(bm_head_gilt, spire_c_sections, cap_ends=True, closed_ring=True)
-    # Glowing cyan rune slit in central spire
-    kit.append_box(bm_head_rune, (0.045, 0.06, 0.42), location=(0.0, -0.17, 1.06), taper=(0.35, 0.6))
+    kit.append_box(bm_head_rune, (0.026, 0.045, 0.44), location=(0.0, -0.18, 1.24), taper=(0.30, 0.55))
 
-    # Two flanking swept vertical crown spires + subtle flanking winged crown fins (冠翼)
+    # Twin flanking Tianmen Gate Pillars + soaring winged crown fins
     for side in (-1.0, 1.0):
         flank_sections = [
-            [(side * 0.16, -0.13, 0.66), (side * 0.25, -0.16, 0.66), (side * 0.28, -0.06, 0.66), (side * 0.18, -0.05, 0.66)],
-            [(side * 0.20, -0.11, 0.98), (side * 0.29, -0.14, 0.98), (side * 0.30, -0.05, 0.98), (side * 0.21, -0.04, 0.98)],
-            [(side * 0.27, -0.08, 1.34), (side * 0.30, -0.09, 1.34), (side * 0.30, -0.06, 1.34), (side * 0.27, -0.06, 1.34)],
+            [(side * 0.18, -0.13, 0.80), (side * 0.28, -0.16, 0.80), (side * 0.31, -0.06, 0.80), (side * 0.20, -0.05, 0.80)],
+            [(side * 0.22, -0.11, 1.18), (side * 0.33, -0.14, 1.18), (side * 0.34, -0.05, 1.18), (side * 0.24, -0.04, 1.18)],
+            [(side * 0.31, -0.08, 1.56), (side * 0.34, -0.09, 1.56), (side * 0.34, -0.06, 1.56), (side * 0.31, -0.06, 1.56)],
         ]
         if side < 0.0:
             flank_sections = [list(reversed(r)) for r in flank_sections]
         kit.append_loft(bm_head_bronze, flank_sections, cap_ends=True, closed_ring=True)
 
-        # Flanking winged crown fin flaring behind the temples
-        fin_in = [
-            (side * 0.34, 0.02, 0.56),
-            (side * 0.38, 0.06, 0.68),
-            (side * 0.32, 0.08, 0.80),
-        ]
-        fin_out = [
-            (side * 0.58, 0.18, 0.64),
-            (side * 0.72, 0.28, 0.82),
-            (side * 0.64, 0.34, 0.96),
-        ]
-        kit.append_blade_arc(bm_head_gilt, fin_in, fin_out, [0.024, 0.028, 0.014])
+        fin_in = [(side * 0.36, 0.04, 0.62), (side * 0.40, 0.08, 0.78), (side * 0.34, 0.10, 0.94)]
+        fin_out = [(side * 0.64, 0.20, 0.72), (side * 0.82, 0.32, 0.96), (side * 0.70, 0.38, 1.14)]
+        kit.append_blade_arc(bm_head_gilt, fin_in, fin_out, [0.024, 0.028, 0.012])
 
-    kit.finish_bmesh("HeadMaskBronze", bm_head_bronze, bronze, parent=head, bevel_width=0.010, angle_deg=38.0)
-    kit.finish_bmesh("HeadCrownGilt", bm_head_gilt, gilt, parent=head, bevel_width=0.006, angle_deg=76.0)
+    kit.finish_bmesh("HeadMaskBronze", bm_head_bronze, bronze, parent=head, bevel_width=0.010, angle_deg=42.0)
+    kit.finish_bmesh("HeadCrownGilt", bm_head_gilt, gilt, parent=head, bevel_width=0.0)
     kit.finish_bmesh("HeadEyesGlow", bm_head_core, core_glow, parent=head, bevel_width=0.0)
     kit.finish_bmesh("HeadThirdEyeRune", bm_head_rune, rune_glow, parent=head, bevel_width=0.0)
 

@@ -313,6 +313,7 @@ dialog dl{gap:.4em 0;padding:.8em 0;margin:.7em 0;line-height:1.55}
 /* Star atlas and the two paths out of Hangu. */
 #home .subtitle{margin-bottom:min(4.8vh,3vw)}
 #explore{display:flex;align-items:center;justify-content:center;gap:.68em;letter-spacing:.3em;width:clamp(213px,min(22vw,45vh),450px);margin:1.3vh 0;padding:.52em 0;color:#ffde99;font:clamp(16px,1.4vw,25px) var(--brush);background:linear-gradient(90deg,transparent,#062729dd 15% 85%,transparent);border-block:1px solid;border-image:linear-gradient(90deg,transparent,#c99554,#ffebbc,#c99554,transparent) 1}
+#explore[hidden]+#levels{margin-top:2vh}
 #levels{display:flex;gap:1.4em;font-size:clamp(13px,1.1vw,21px);text-shadow:0 2px 4px black;color:#ddc7a8}
 #levels button{padding:.36em .22em;text-shadow:inherit}
 #levels button[aria-pressed=true]{color:#ffdc84;border-bottom:1px solid;text-shadow:0 0 9px #ffb34f}
