@@ -309,3 +309,58 @@ dialog dl{gap:.4em 0;padding:.8em 0;margin:.7em 0;line-height:1.55}
   #panel:has(#guide:not([hidden])) .primary{margin-top:15px}
 }
 @media (prefers-reduced-motion:reduce){#astrolabe{animation:none}}
+
+/* Star atlas and the two paths out of Hangu. */
+#home .subtitle{margin-bottom:min(4.8vh,3vw)}
+#explore{display:flex;align-items:center;justify-content:center;gap:.68em;letter-spacing:.3em;width:clamp(213px,min(22vw,45vh),450px);margin:1.3vh 0;padding:.52em 0;color:#ffde99;font:clamp(16px,1.4vw,25px) var(--brush);background:linear-gradient(90deg,transparent,#062729dd 15% 85%,transparent);border-block:1px solid;border-image:linear-gradient(90deg,transparent,#c99554,#ffebbc,#c99554,transparent) 1}
+#levels{display:flex;gap:1.4em;font-size:clamp(13px,1.1vw,21px);text-shadow:0 2px 4px black;color:#ddc7a8}
+#levels button{padding:.36em .22em;text-shadow:inherit}
+#levels button[aria-pressed=true]{color:#ffdc84;border-bottom:1px solid;text-shadow:0 0 9px #ffb34f}
+#levels button[aria-pressed=true]:before{content:'◆ ';font-size:.72em}
+#home nav{margin-top:1.3vh}
+[data-skill=nova] .disc{--enamel:#b96719}
+[data-skill=heal] .disc{--enamel:#18774c}
+#skills{gap:1.24em;font-size:clamp(10px,1.02vw,20px)}
+#boons{position:absolute;top:14%;left:3.4%;color:#93ffdf;font-size:.86em}
+#compassBar{position:absolute;top:3.6%;width:44%;left:28%;display:grid;justify-items:center;color:#ffe4a4}
+#mapOpen{font:1.25em var(--brush);padding:.2em .9em;border-bottom:1px solid #e8c6938f}
+#count{font:.78em Georgia;color:#a5e7da}
+#navigate{padding:.5em 1.3em;background:linear-gradient(90deg,transparent,#041a24ac 14% 86%,transparent);white-space:nowrap}
+#panel:has(#chart:not([hidden])){width:min(820px,95vw);padding:24px 4vw}
+#panel:has(#chart:not([hidden])) .crown{display:none}
+#atlas{position:relative;aspect-ratio:1.7;isolation:isolate;background:radial-gradient(ellipse,#0a4442b8,#071426e0),radial-gradient(#ffedbb94 .6px,transparent 1px) 0 0/27px 31px;border:1px solid #a57942}
+#atlas:before{content:'';position:absolute;inset:4%;background:repeating-radial-gradient(circle,#dbbb752f 0 1px,transparent 1px 12%);mask-image:radial-gradient(#000,transparent 79%)}
+#atlas svg{width:100%;height:100%;stroke:#f5ce82;stroke-width:1;filter:drop-shadow(0 0 5px orange)}
+#atlas button{position:absolute;translate:-50% -10px;min-width:44px;white-space:nowrap;font-size:clamp(12px,1.16vw,19px);color:var(--star);text-shadow:0 1px 4px #000}
+#atlas button:before{content:'';display:block;margin:4px auto 7px;width:11px;height:11px;background:#fff6ce;transform:rotate(45deg);box-shadow:0 0 6px 2px var(--star),0 0 26px 6px var(--star)}
+#atlas button.chosen:before{outline:1px solid;outline-offset:6px}
+#atlas i{position:absolute;translate:-50% -50%;width:15px;height:21px;background:#fff;clip-path:polygon(50% 0,100% 100%,50% 74%,0 100%)}
+#courses{display:flex;justify-content:center;gap:1em}
+#courses button{padding:.65em 1.6em;color:#ffe3a4;border:1px solid #bd9259;background:#8e602633}
+#chart #lore{font-size:15px;line-height:1.65;min-height:3.3em;margin:1em 0}
+@media(max-aspect-ratio:1){
+ #compassBar{width:100%;left:0;top:12%;font-size:12px}
+ #boons{top:10%;font-size:10px}
+ #skills{gap:3vw;font-size:clamp(10px,3vw,14px);bottom:4%}
+ #moveHint{bottom:15%;width:auto}
+ #atlas{aspect-ratio:1.2}
+ #courses button{padding:.55em}
+}
+@media(max-height:550px) and (min-aspect-ratio:1){
+ #home>.mainmenu{width:min(31vw,54vh)}
+ #home .subtitle{margin:1vh 0}
+ #explore{padding:.24em}
+ #skills{font-size:9px}
+ #boons{top:21%}
+ #timers{bottom:24%}
+}
+#atlas{max-height:clamp(210px,calc(90dvh - 216px),470px);margin:auto}
+#chart #lore{margin:.55em 0}
+@media(max-height:470px) and (orientation:landscape){
+ #panel:has(#chart:not([hidden])){padding:10px 4vw}
+ #chart:not([hidden]){display:grid;grid-template-columns:62% 1fr;gap:8px}
+ #atlas{grid-row:span 2;width:100%;height:54vh;aspect-ratio:auto}
+ #chart #lore{font-size:13px}
+ #courses{align-items:center;flex-wrap:wrap;gap:4px}
+ #courses button{font-size:13px;padding:.4em}
+}

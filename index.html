@@ -78,11 +78,15 @@
         <div class="line"><i></i><i></i><i></i><i></i><div id="passed"></div></div>
         <div class="places"><span>函谷关</span><span id="percent"></span><span>北斗星域</span></div>
       </div>
+      <div id="compassBar" hidden><button id="mapOpen">七星舆图 <b id="count"></b></button><button id="navigate"></button></div>
+      <div id="boons"></div>
       <div id="notice" role="status"></div>
       <div id="danger" role="alert"></div>
       <div id="timers"></div>
       <div id="moveHint"></div>
       <div id="skills">
+        <button data-skill="heal" aria-label="者字秘"><span class="disc"><svg viewBox="0 0 32 32"><path d="M16 28Q3 16 16 3Q29 16 16 28ZM16 28Q1 26 2 10Q17 15 16 28Q31 26 30 10Q15 15 16 28Z"/></svg><em></em></span><span>者字秘</span><kbd>R</kbd></button>
+        <button data-skill="nova" aria-label="万剑归宗"><span class="disc"><svg viewBox="0 0 32 32"><path d="M16 2L19 9L16 26L13 9ZM16 21L4 6L5 14L16 27L27 14L28 6ZM8 24H24M16 25V31"/></svg><em></em></span><span>万剑归宗</span><kbd>Q</kbd></button>
         <button data-skill="dash" aria-label="行字秘"><span class="disc"><svg><use href="#wind"/></svg><em></em></span><span>行字秘</span><kbd>Shift</kbd></button>
         <button data-skill="shield" aria-label="母气盾"><span class="disc"><svg><use href="#guard"/></svg><em></em></span><span>母气盾</span><kbd>E</kbd></button>
         <button data-skill="shot" aria-label="剑气"><span class="disc"><svg><use href="#sword"/></svg><em></em></span><span>剑气</span><kbd>空格</kbd></button>
@@ -99,6 +103,8 @@
       <h1><img id="title" src="./art/title.png" alt="星空古路"><span class="seal" aria-label="归途">归途</span></h1>
       <div class="rule subtitle"><i></i>重返北斗<i></i></div>
       <button id="play" class="primary"><svg><use href="#cloud"/></svg><span>踏上古路</span><svg><use href="#cloud"/></svg></button>
+      <button id="explore"><svg><use href="#compass"/></svg>星海探索</button>
+      <div id="levels" aria-label="难度"><button data-level="easy">入道</button><button data-level="normal">问道</button><button data-level="hard">渡劫</button></div>
       <nav>
         <button data-open="guide"><svg><use href="#scroll"/></svg>玩法指南</button>
         <i></i>
@@ -118,17 +124,25 @@
     <button id="closePanel" aria-label="关闭"><svg><use href="#close"/></svg></button>
     <div class="crown"><svg><use href="#compass"/></svg></div>
     <h2 class="rule" id="heading"></h2>
+    <section id="chart" hidden>
+      <div id="atlas"></div><p id="lore"></p><div id="courses"><button id="setCourse">循星引航</button><button id="descend" hidden>降临北斗</button></div>
+    </section>
     <section id="guide" hidden>
       <p>驾驭万物母气鼎，从函谷关横渡三片星域。气血耗尽前抵达北斗星域，即可通关。</p>
       <dl>
         <dt>御鼎</dt><dd><kbd>W A S D</kbd> 或方向键上下左右飞行，避开异兽与红色射线。</dd>
+        <dt>探索</dt><dd>W / S 前进后退，A / D 转向，↑ ↓ 升降。触屏拖动转向与前进。点七星舆图或按 M 选星，F 引航，手动移动可接管。集齐七印后在星图降临北斗。</dd>
+        <dt>难度</dt><dd>入道、问道、渡劫依次提高敌人密度与伤害，缩短射线预警，降低回复量。</dd>
+        <dt>万剑归宗</dt><dd>Q 清除附近异兽和魔焰，冷却 12 秒。</dd>
+        <dt>者字秘</dt><dd>R 立即恢复气血并持续治疗 4 秒，冷却 16 秒。</dd>
+        <dt>法宝</dt><dd>神泉回复气血。聚星玉吸取周围宝物，斗字诀令剑气伤害翻倍，均持续 8 秒。</dd>
         <dt>剑气</dt><dd>按住 <kbd>空格</kbd> 或鼠标左键，连续攻击前方最近的异兽。</dd>
         <dt>母气盾</dt><dd>按 <kbd>E</kbd> 抵挡伤害 3 秒，冷却 9 秒。</dd>
         <dt>行字秘</dt><dd>按 <kbd>Shift</kbd> 瞬间加速，冲破射线与异兽，冷却 5 秒。</dd>
         <dt>脉冲星</dt><dd>星核交替在两侧蓄能。飞出光圈，或在辐射波扫过时开盾。</dd>
         <dt>黑洞</dt><dd>向远离黑洞的方向持续飞行。行字秘可挣脱引力，开盾时仍会被吸引。</dd>
       </dl>
-      <p>拾取金色星辉可恢复气血并缩短冷却。途中有机会遇见九龙拉棺，自动登棺，无敌飞行 8 秒。</p>
+      <p>拾取金色星辉可恢复气血并缩短冷却。途中有机会遇见九龙拉棺，自动登棺，无敌飞行 15 秒。</p>
       <div id="visions"><button id="watch">▷　预览九龙拉棺</button><button id="watchDawn">▷　预览北斗降临</button></div>
       <p class="sub">按 Esc 暂停。触屏可拖动左侧区域控制方向，轻触或按住右侧技能。</p>
     </section>

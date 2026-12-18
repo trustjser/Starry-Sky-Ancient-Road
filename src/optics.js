@@ -224,7 +224,8 @@ export class Optics {
   }
   draw(scene,camera,sim,speed,surge,roll,yaw) {
     const sky=this.sky.uniforms
-    const {distance:d,t,x,y}=sim
+    const {t,x,y}=sim
+    const d=sim.skyDistance??sim.distance
     const i=d<1700?0:1
     sky.skyA.value=this.skies[i]
     sky.skyB.value=this.skies[i+1]

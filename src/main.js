@@ -1,3 +1,5 @@
+import { Exploration, stars, trialTime } from './explore.js'
+import { showChart } from './starChart.js'
 import { Flight } from './flight.js'
 import { Soundscape } from './audio.js'
 import { Voyage, ARRIVAL, ROUTE, stages, cooldown, clamp } from './voyage.js'
@@ -15,6 +17,12 @@ const app = $('app'), home = $('home'), world = $('world'), dialog = $('panel'),
 const defaults = {music:60,effects:75,muted:false,quality:'normal',shake:true}
 const prefs = {...defaults}
 try { Object.assign(prefs,JSON.parse(localStorage.getItem('star-road-preferences'))) } catch {}
+function choose(level){
+  prefs.difficulty=['easy','hard'].includes(level)?level:'normal'
+  for(const b of all('[data-level]'))b.setAttribute('aria-pressed',String(b.dataset.level===prefs.difficulty))
+}
+choose(prefs.difficulty)
+for(const b of all('[data-level]'))b.onclick=()=>{choose(b.dataset.level);save()}
 const touch = matchMedia('(pointer:coarse)').matches
 let flight, game, activePanel, busy=false, last=0, noticeEnd=0
 let previewEnding=false
@@ -142,7 +150,7 @@ function openPanel(id,title) {
   mood()
   $('heading').textContent=title||({paused:'旅程暂停',settings:'游戏设置',guide:'玩法指南',unavailable:'星门未启'})[id]
   for(const section of all('#panel section')) section.hidden=section.id!==id
-  $('back').hidden=['result','paused'].includes(id)
+  $('back').hidden=['result','paused','chart'].includes(id)
   $('visions').hidden=!!game
   $('closePanel').hidden=id==='result'
   if(!dialog.open) dialog.showModal()
@@ -157,6 +165,7 @@ function closePanel(){
   mood()
 }
 function back(){
+  if(activePanel==='chart')return closePanel()
   if(activePanel==='result') return
   if(game && activePanel!=='paused') openPanel('paused')
   else closePanel()
@@ -207,7 +216,7 @@ function loss(){
   $('hud').hidden=true
   $('epilogue').textContent='鼎光渐熄，归途未尽。再启五色祭坛，星门仍在彼岸。'
   $('stats').replaceChildren()
-  for(const [title,v] of [['航程',progress()+'%'],['斩敌',stats.kills],['星辉',stats.orbs],['乘棺',stats.rides]]){
+  for(const [title,v] of [[game.exploring?'星印':'航程',game.exploring?game.seals.size+'/7':progress()+'%'],['斩敌',stats.kills],['星辉',stats.orbs],['乘棺',stats.rides]]){
     const item=document.createElement('span')
     const value=document.createElement('b')
     value.textContent=v
@@ -220,10 +229,20 @@ const progress=()=>Math.floor(100*game.distance/ROUTE)
 const hints=touch?'拖动左侧移动　按住剑气攻击':'WASD 移动　按住空格施放剑气'
 function resolveEvents(){
   for(const e of game.events){
-    sound.play(e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage })
+    sound.play(({nova:'dash',heal:'orb',magnet:'orb',power:'orb',elixir:'orb',seal:'land'})[e.name]||e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage })
     flight.effect(e)
     switch(e.name){
+      case 'explore': report('点七星舆图选星　或按 F 引航',5);break
+      case 'seal':
+        try {localStorage.setItem('star-road-seals-'+game.difficulty,JSON.stringify([...game.seals]))}catch{}
+        report(game.seals.size===7?'七印齐聚　打开星图降临北斗':stars[e.site].name+'星印已点亮')
+        break
+      case 'enter': if(stars[e.site].guards)report('击退守阵异兽　按住剑气');break
+      case 'magnet':report('聚星玉 · 吸取星辉与法宝');break
+      case 'power':report('斗字诀 · 剑气伤害翻倍');break
+      case 'elixir':report('神泉 · 气血回复');break
       case 'launch':
+        if(game.exploring)break
         flash('#fff5ce',0.95,850)
         report(hints,5)
         break
@@ -277,6 +296,21 @@ function drawUI(){
     $('endActions').hidden=showing
   }
   if(game.phase!=='flight')return
+  $('route').hidden=!!game.exploring
+  $('compassBar').hidden=!game.exploring
+  if(game.exploring){
+    const i=game.target, site=stars[i], near=stars[game.active]
+    const a=game.bearing()
+    const dir=Math.abs(a)<.12?'↑':a<0?'↶':'↷'
+    $('count').textContent=game.seals.size+'/7'
+    let action=game.pilot?'停航':'引航'
+    if(near && !game.seals.has(game.active)){
+      if(near.guards)action='守阵 '+game.defeated+'/'+near.guards
+      if(near.hazard)action='坚守 '+Math.ceil(trialTime-game.trial)+'s'
+    }
+    $('navigate').textContent=game.seals.size===7?'降临北斗':dir+' '+site.name+' · '+site.title+'　'+Math.round(game.range())+' 丈　'+action
+  }
+  $('boons').textContent=[['magnet','聚星玉'],['power','斗字诀'],['heal','者字秘']].filter(([id])=>game[id]>0).map(([id,label])=>label+' '+Math.ceil(game[id])+'s').join('　')
   $('chapter').textContent=stages[game.stage]
   $('passed').style.width=d/ROUTE*100+'%'
   $('percent').textContent=progress()+'%'
@@ -316,7 +350,11 @@ async function start(preview=''){
     flight ??= new Flight($('flight'))
     flight.reset()
     viewportGuard.sync()
-    game=new Voyage()
+    let stamps=[]
+    try{const saved=JSON.parse(localStorage.getItem('star-road-seals-'+prefs.difficulty));if(Array.isArray(saved))stamps=saved}catch{}
+    const options={difficulty:prefs.difficulty,stamps}
+    game=preview==='explore'?new Exploration(Math.random,options):new Voyage(Math.random,options)
+    if(game.exploring)preview=''
     previewEnding=preview==='summit'
     if(previewEnding){
       game.phase='win'
@@ -336,7 +374,7 @@ async function start(preview=''){
     $('halt').hidden=!!preview
     flight.draw(game,0,false)
     if(!previewEnding)flash('#030913',.96,1080)
-    $('moveHint').innerHTML=touch?'拖动移动':innerWidth>620?'<kbd>W A S D</kbd> 移动<br><kbd>空格</kbd> 持续攻击':'方向键移动'
+    $('moveHint').innerHTML=game.exploring?(touch?'拖动转向与前进':'W S 进退　A D 转向　↑ ↓ 升降<br>M 星图　F 引航'):touch?'拖动移动':innerWidth>620?'<kbd>W A S D</kbd> 移动<br><kbd>空格</kbd> 持续攻击':'方向键移动'
     mood()
   } catch(error) {
     console.error(error)
@@ -348,7 +386,20 @@ async function start(preview=''){
     last=performance.now()
   }
 }
-$('play').onclick=$('retry').onclick=$('again').onclick=()=>start()
+$('play').onclick=()=>start()
+$('explore').onclick=()=>start('explore')
+$('retry').onclick=$('again').onclick=()=>start(game?.exploring?'explore':'')
+function mapOpen(){
+  openPanel('chart','七星舆图')
+  showChart(game,i=>{game.navigate(i);closePanel()},()=>{game.descend();closePanel()})
+}
+function navigate(){
+  if(game.seals.size===7)return mapOpen()
+  if(game.pilot)game.pilot=false
+  else game.navigate(game.target)
+}
+$('navigate').onclick=navigate
+$('mapOpen').onclick=mapOpen
 $('watch').onclick=()=>start('dragon')
 $('watchDawn').onclick=()=>start('summit')
 function endPreview(){
@@ -367,11 +418,12 @@ const held=(...keys)=>keys.some(k=>keyboard.has(k))
 function controls(){
   return {
     x:stick?.x??(Number(held('ArrowRight','KeyD'))-Number(held('ArrowLeft','KeyA'))),
-    y:stick?.y??(Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS'))),
+    lift:game.exploring?Number(held('ArrowUp'))-Number(held('ArrowDown')):0,
+    y:game.exploring?(stick?.y??(Number(held('KeyW'))-Number(held('KeyS')))):stick?.y??(Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS'))),
     shot:firing!=null||held('Space','KeyJ')
   }
 }
-const castKey={ShiftLeft:'dash',ShiftRight:'dash',KeyE:'shield',Space:'shot',KeyJ:'shot'}
+const castKey={KeyQ:'nova',KeyR:'heal',ShiftLeft:'dash',ShiftRight:'dash',KeyE:'shield',Space:'shot',KeyJ:'shot'}
 window.addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||busy)return
   if(!e.repeat)sound.unlock()
@@ -406,6 +458,10 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Escape'||e.code==='KeyP'){
     if(!e.repeat){e.preventDefault();pause()}
     return
+  }
+  if(game.exploring && !e.repeat && ['KeyM','KeyF'].includes(e.code)){
+    e.preventDefault()
+    return e.code==='KeyM'?mapOpen():navigate()
   }
   if(!castKey[e.code]&&!['ArrowLeft','ArrowUp','ArrowRight','ArrowDown','KeyW','KeyS','KeyD','KeyA'].includes(e.code))return
   e.preventDefault()

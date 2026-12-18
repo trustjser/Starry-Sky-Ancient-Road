@@ -25,7 +25,7 @@ function treasures(){
   for(const [from,to] of [[-1,0],...edges]){
     const a = stars[from] || {east:272,north:-206}, b = stars[to]
     for(let i=1;i<=5;i++){
-      const k = .2+.11*i
+      const k = .16+.125*i
       put(a.east+(b.east-a.east)*k,a.north+(b.north-a.north)*k,
         i===3 ? stars[to].reward : 'orb')
     }
@@ -48,7 +48,7 @@ export class Exploration extends Voyage {
     this.trial = this.defeated = 0
     this.treasures = treasures()
     this.loot = []
-    this.nextPatrol = 10
+    this.nextPatrol = 20
     this.retarget()
     this.launch()
     this.emit('explore')
@@ -88,6 +88,9 @@ export class Exploration extends Voyage {
       if(this.range()<18 && Math.abs(angle)<.1)this.pilot=false
     }
     this.turn=ease(this.turn,turn,10,dt)
+    if(this.hazard){
+      this.x=clamp(this.x+turn*dt*10,-6,6)
+    }
     this.thrust=ease(this.thrust,drive,6,dt)
     this.heading=delta(this.heading+this.turn*1.89*dt)
     this.vx=this.turn*10
@@ -134,11 +137,11 @@ export class Exploration extends Voyage {
 
   awaken(i){
     this.seals.add(i)
-    this.pilot=false
+    if(this.target===i)this.pilot=false
     this.hazard=null
     this.objects=this.objects.filter(o=>o.type==='shot')
     this.collect(stars[i].reward)
-    this.emit('seal',stars[i])
+    this.emit('seal').site=i
     if(this.target===i)this.retarget()
   }
 
@@ -152,7 +155,7 @@ export class Exploration extends Voyage {
       if(i>=0){
         this.objects=this.objects.filter(o=>o.type==='shot')
         this.nextGuard=this.t
-        if(!this.seals.has(i))this.emit('enter',stars[i])
+        if(!this.seals.has(i))this.emit('enter').site=i
       }
     }
     if(i<0){
@@ -187,6 +190,7 @@ export class Exploration extends Voyage {
     this.hazard=null
     this.objects.length=this.loot.length=0
     this.speed=this.shield=this.dash=this.vx=this.vy=0
+    this.nova=this.heal=this.magnet=this.power=0
     this.emit('win')
   }
 
@@ -196,6 +200,7 @@ export class Exploration extends Voyage {
     this.t+=dt
     this.elapsed+=dt
     this.stepTimers(dt)
+    if(!this.hazard)this.x=ease(this.x,0,5,dt)
     this.steer(dt,input)
     if(input.shot)this.cast('shot')
     this.projectLoot()

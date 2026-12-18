@@ -1,3 +1,5 @@
+import { createArts, createRelic } from './relics.js'
+import { createRealms } from './realms.js'
 import * as T from 'three'
 import { createRider } from './rider.js'
 import { createDragons } from './dragons.js'
@@ -19,6 +21,7 @@ function createBody(type) {
   if(type === 'eye' || type === 'wyvern') {
     return createBeast(type)
   }
+  if(['magnet','power','elixir'].includes(type))return createRelic(type)
   if(type==='shot') return swordFlight()
   const root = new T.Group()
   const color = palette[type]
@@ -48,7 +51,7 @@ function bodyPool(scene) {
   const pool = new Map()
   return sim => {
     for(const list of pool.values()) for(const model of list) model.root.visible = false
-    for(const o of sim.objects) {
+    for(const o of sim.loot ? sim.objects.concat(sim.loot) : sim.objects) {
       if(!pool.has(o.type)) pool.set(o.type,[])
       const list = pool.get(o.type)
       let model = list.find(m=>!m.root.visible)
@@ -160,7 +163,11 @@ export class Flight {
     const fire = this.fire = new T.PointLight(0xffa122,16,7)
     scene.add(key,rim,fire,new T.HemisphereLight(0xc8e6ff,0x917053,0.87))
     const runes = astrolabe()
-    this.landscape = scenery(scene,runes,root.fog)
+    this.route = new T.Group()
+    this.realm = new T.Group()
+    scene.add(this.route,this.realm)
+    this.landscape = scenery(this.route,runes,root.fog)
+    this.runes=runes
     this.bodies = bodyPool(scene)
     this.rays = [fissure(scene),fissure(scene)]
     this.particles = particles(scene)
@@ -175,6 +182,7 @@ export class Flight {
     this.aura = glow(craft,0xffb031,3.85,0.85,0,-0.82,-0.28)
     this.wake=wake(craft)
     this.swords=swordArray(craft,runes)
+    this.arts=createArts(craft,runes)
     this.reset()
   }
 
@@ -225,6 +233,7 @@ export class Flight {
     if(['dash','dragon','launch','stage'].includes(event.name))this.surge=.95
     if(event.name==='kill')this.surge=.24
     const info = {
+      seal:[0xffca60,180,7],nova:[0xffc870,90,7],heal:[0x63ffc8,65,4],
       damage:[0xff4228,68,6],block:[0x6afdff,68,6],dash:[0xbaffff,80,5],
       hit:[0xff831b,52,7],kill:[0xff8027,248,14],orb:[0xffdd60,28,4],dragon:[0xffd250,220,11],
       launch:[0xffc85d,185,9]
@@ -310,7 +319,16 @@ export class Flight {
     this.rim.color.setHex(sim.stage===1?0xff7540:0x56dfff)
     this.aura.material.opacity=(.55+boost*.4)*(1-ride)
     this.aura.material.color.setHex(sim.dash?0x46faff:0xffa828)
-    this.landscape(sim)
+    this.route.visible=!sim.exploring
+    this.realm.visible=!!sim.exploring
+    if(sim.exploring){
+      this.travel ??= createRealms(this.realm,this.runes)
+      this.travel(sim)
+      yaw=sim.heading
+      this.scene.fog.color.setHex(0x234367)
+      this.scene.fog.density=.004
+    }else this.landscape(sim)
+    this.arts(sim)
     this.hazards(sim)
     this.bodies(sim)
     this.shield.update(sim,boost)
