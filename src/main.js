@@ -122,6 +122,7 @@ function syncAudio(){
   const paused = !!game && !!activePanel && game.phase!=='loss'
   const current = !game?'menu': paused?'paused':
     game.dragon||game.phase==='preview'?'dragon':game.phase
+  const b = game?.boss
   sound.sync({
     mood: current,
     phase: game?game.phase:'menu',
@@ -132,6 +133,17 @@ function syncAudio(){
     dragon: game?game.dragon:0,
     hp: game?game.hp:100,
     hazard: game?game.hazard:null,
+    boss: b ? {
+      state: b.state,
+      rage: b.rage,
+      hp: b.hp,
+      max: b.max,
+      stagger: b.stagger,
+      perfect: b.perfect,
+      charge: b.charge,
+      z: b.z,
+      melee: !!b.melee,
+    } : null,
     paused,
     hidden: document.hidden,
     t: game?game.t:0,
@@ -232,7 +244,7 @@ const progress=()=>Math.floor(100*game.distance/ROUTE)
 const hints=touch?'拖动左侧移动　按住剑气攻击':'WASD 移动　按住空格施放剑气'
 function resolveEvents(){
   for(const e of game.events){
-    sound.play(({summon:'ascend',awaken:'land',volley:'laser',ignite:'dragon',shatter:'kill',nova:'dash',heal:'orb',magnet:'orb',power:'orb',elixir:'orb',seal:'land'})[e.name]||e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage, move:e.move, follow:e.follow, side:e.side })
+    sound.play(({nova:'dash',heal:'orb',magnet:'orb',power:'orb',elixir:'orb',seal:'land'})[e.name]||e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage, move:e.move, follow:e.follow, side:e.side })
     flight.effect(e)
     switch(e.name){
       case 'explore': report('点七星舆图选星　或按 F 引航',5);break
