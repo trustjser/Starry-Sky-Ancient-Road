@@ -32,6 +32,21 @@ for (const file of audioFiles) {
   audioMap[file] = data.toString('base64')
 }
 const audioTag = '<script id="offline-audio" type="application/json">' + JSON.stringify(audioMap) + '</script>'
-bundle = bundle.replace('</body>', () => audioTag + '</body>')
+const modelsDir = resolve(dir, 'models')
+let modelTag = ''
+let modelCount = 0
+try {
+  const modelFiles = (await readdir(modelsDir)).filter(f => f.endsWith('.glb')).sort()
+  modelCount = modelFiles.length
+  if (modelFiles.length) {
+    const modelMap = {}
+    for (const file of modelFiles) {
+      const data = await readFile(resolve(modelsDir, file))
+      modelMap[file] = data.toString('base64')
+    }
+    modelTag = '<script id="offline-models" type="application/json">' + JSON.stringify(modelMap) + '</script>'
+  }
+} catch {}
+bundle = bundle.replace('</body>', () => audioTag + modelTag + '</body>')
 await writeFile(resolve(dir,'星空古路.html'),bundle)
-console.log('Offline game: dist/星空古路.html (' + audioFiles.length + ' audio files embedded)')
+console.log('Offline game: dist/星空古路.html (' + audioFiles.length + ' audio files, ' + modelCount + ' model files embedded)')
