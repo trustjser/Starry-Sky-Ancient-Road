@@ -17,7 +17,7 @@ const shader = (uniforms,fragmentShader)=>new T.ShaderMaterial({
 
 const skyFragment = `
 uniform sampler2D skyA, skyB;
-uniform float eclipse, wrath, mixStage, ratio, roll, speed, ritual, dawn, clockTime, scale;
+uniform float eclipse, wrath, storm, mixStage, ratio, roll, speed, ritual, dawn, clockTime, scale;
 uniform vec2 drift;
 void main() {
   vec2 p=vUv-.5;
@@ -27,12 +27,19 @@ void main() {
   vec2 uv=p*scale+.5+drift;
   vec3 c=mix(texture2D(skyA,uv).rgb,texture2D(skyB,uv).rgb,mixStage);
   if(eclipse>0.){
-    float l=dot(c,vec3(.21,.72,.07));
-    vec3 ash=mix(vec3(.18,.27,.34),vec3(.48,.12,.05),wrath);
-    vec3 dusk=ash*(.025+.38*l)*smoothstep(.0,.42,vUv.y);
-    float horizon=exp(-abs(vUv.y-.46)*9.);
-    dusk+=mix(vec3(.24,.18,.115),vec3(.62,.11,.018),wrath)*horizon*l;
-    c=mix(c,dusk,eclipse);
+    // Use the storm's luminance to light the lower clouds from the furnace.
+    // Moonlight remains cool along the upper ridges even in the second phase.
+    float l=dot(c,vec3(.22,.69,.09));
+    float heat=wrath*(1.-smoothstep(.12,1.07,vUv.y));
+    vec3 dusk=c*vec3(.50,.60,.74);
+    vec3 fire=vec3(1.95,.35,.064)*(l+.12)*smoothstep(.05,.41,vUv.y);
+    vec3 cloud=mix(dusk,fire,heat)+c*storm*.74;
+    // Preserve the sunbeams in the upper-left opening of the gate.
+    float shaft=uv.x+.56*uv.y;
+    float beam=exp(-abs(shaft-.701)*24.)+.43*exp(-abs(shaft-.81)*38.);
+    cloud+=vec3(.11,.15,.17)*beam*vUv.y*(1.-.8*heat);
+    c=mix(c,cloud,eclipse);
+    c*=mix(1.,.22+.78*smoothstep(.0,.36,vUv.y),eclipse);
   }
   if(ritual>0.){
     // Shafts and a diffraction spike originate at the actual star in the vista.
@@ -80,7 +87,7 @@ void main() {
 }`
 const finalFragment = `
 uniform sampler2D source, closeGlow, midGlow, diffusion;
-uniform float speed, t, surge, edge, chroma;
+uniform float speed, t, surge, edge, chroma, combat, blast;
 uniform vec2 px;
 float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 safe(vec3 v){
@@ -97,6 +104,18 @@ void main(){
   vec2 uv=vUv+q*wave;
   vec2 offset=q*(r*r)*(.003+speed*.019+surge*.022)*chroma;
   vec3 c=safe(vec3(texture2D(source,uv+offset).r,texture2D(source,uv).g,texture2D(source,uv-offset).b));
+  if(combat>0. && px.x>0.){
+    vec3 n=safe(texture2D(source,uv+vec2(0.,px.y)).rgb);
+    vec3 s=safe(texture2D(source,uv-vec2(0.,px.y)).rgb);
+    vec3 w=safe(texture2D(source,uv-vec2(px.x,0.)).rgb);
+    vec3 e=safe(texture2D(source,uv+vec2(px.x,0.)).rgb);
+    vec3 luma=vec3(.299,.587,.114);
+    vec2 edgeDir=vec2(dot(e-w,luma),dot(n-s,luma));
+    float contrast=length(edgeDir);
+    vec2 stepUV=vec2(-edgeDir.y,edgeDir.x)/max(contrast,.01)*px*.72;
+    vec3 pair=safe(texture2D(source,uv-stepUV).rgb)+safe(texture2D(source,uv+stepUV).rgb);
+    c=mix(c,pair*.5,combat*.57*smoothstep(.055,.36,contrast));
+  }
   if(speed>.02){
     vec2 d=q*r*.037*speed;
     vec3 m=vec3(0.);
@@ -109,7 +128,12 @@ void main(){
     vec2 stepX=vec2(float(i)*.019,0.);
     horizontal+=(safe(texture2D(midGlow,uv+stepX).rgb)+safe(texture2D(midGlow,uv-stepX).rgb))*(.045-float(i)*.008);
   }
-  c += (g+horizontal)*(.9+surge*.68);
+  c += (g+horizontal)*(.9+surge*.68-combat*.34);
+  if(combat>0.){
+    // Compress gold highlights without desaturating the steel shadows.
+    c *= mix(vec3(1.),vec3(1.04,.985,.94)+blast*.33,combat);
+    c += horizontal*vec3(.68,.46,.28)*combat;
+  }
   c *= 1.-edge*smoothstep(.26,.79,length(vUv-.5));
   c = film(c*.92);
   float y=dot(c,vec3(.2126,.7152,.0722));
@@ -195,7 +219,7 @@ export class Optics {
     this.composite=shader({
       source:this.color.texture,closeGlow:this.pyramid[0][1].texture,
       midGlow:this.pyramid[1][1].texture,diffusion:this.pyramid[2][1].texture,
-      t:0,speed:0,surge:0,edge:0.48,chroma:1
+      t:0,px:new T.Vector2(),combat:0,blast:0,speed:0,surge:0,edge:0.48,chroma:1
     },finalFragment)
     this.skies=Array.from(document.querySelectorAll('#sky img'),img=>{
       const tex=new T.Texture(img)
@@ -205,7 +229,7 @@ export class Optics {
       return tex
     })
     const plane=new T.PlaneGeometry(2,2)
-    this.sky=shader({eclipse:0,wrath:0,skyA:null,skyB:null,mixStage:0,ratio:1,roll:0,speed:0,
+    this.sky=shader({eclipse:0,storm:0,wrath:0,skyA:null,skyB:null,mixStage:0,ratio:1,roll:0,speed:0,
       ritual:0,dawn:0,scale:.9,clockTime:0,drift:new T.Vector2()},skyFragment)
     const stars=new T.Mesh(plane,this.sky)
     stars.frustumCulled=false
@@ -218,6 +242,7 @@ export class Optics {
   }
   resize(quality) {
     const {width,height}=this.renderer.domElement
+    this.composite.uniforms.px.value.set(1/width,1/height)
     this.current.material.uniforms.viewport.value=height
     const samples=quality==='high'?Math.min(this.renderer.capabilities.maxSamples,4):0
     if(this.color.samples!==samples){
@@ -230,14 +255,14 @@ export class Optics {
       pair.forEach(rt=>rt.setSize(Math.ceil(width/scale),Math.ceil(height/scale)))
     })
   }
-  draw(scene,camera,sim,speed,surge,roll,yaw) {
+  draw(scene,camera,sim,speed,surge,roll,yaw,cue) {
     const sky=this.sky.uniforms
     const {t,x,y}=sim
     const d=sim.skyDistance??sim.distance
     const i=d<1700?0:1
-    const b=sim.boss
-    sky.eclipse.value=b ? (b.state==='fall'?1-T.MathUtils.smoothstep(b.time,1,2):1) : 0
-    sky.wrath.value=b?.rage ? T.MathUtils.smoothstep(b.state==='ignite'?b.time:1,0,1) : 0
+    sky.eclipse.value=cue ? 1-T.MathUtils.smoothstep(cue.fall,.68,1) : 0
+    sky.wrath.value=cue?.wrath || 0
+    sky.storm.value=cue?.blast || 0
     sky.skyA.value=this.skies[i]
     sky.skyB.value=this.skies[i+1]
     sky.mixStage.value=T.MathUtils.smoothstep(d,900+1000*i,1010+1000*i)
@@ -247,6 +272,15 @@ export class Optics {
     sky.speed.value=clamp(speed,0,1)
     sky.scale.value=.9+.07*sky.speed.value
     sky.ritual.value=sky.dawn.value=0
+    if(cue){
+      sky.skyA.value=this.skies[2]
+      sky.skyB.value=this.skies[5]
+      sky.mixStage.value=sky.eclipse.value
+      sky.scale.value=.943-.14*T.MathUtils.smoothstep(50-camera.fov,0,16)
+      camera.updateMatrix()
+      const drift=(1-sky.scale.value)*.41
+      sky.drift.value.set(-drift*camera.matrix.elements[8],-drift*camera.matrix.elements[9])
+    }
     if(sim.phase==='intro'||sim.phase==='win'){
       const start=sim.phase==='intro'
       const time=start?t:sim.arrival
@@ -287,6 +321,8 @@ export class Optics {
     }
     screen.material=this.composite
     const lens=this.composite.uniforms
+    lens.combat.value=sky.eclipse.value
+    lens.blast.value=sky.storm.value
     lens.speed.value=speed
     lens.surge.value=surge
     lens.t.value=t

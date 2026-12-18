@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { mesh, texture, lightMat } from './scenery.js'
+import { mesh, texture } from './scenery.js'
 
 const clamp = T.MathUtils.clamp
 
@@ -43,7 +43,7 @@ function bronzeReflection() {
 // R = hammered bronze micro-pits & casting wear
 // G = sparse organic volcanic fissure veins (Voronoi/ridged hairline cracks — zero artificial grid!)
 // B = mottled verdigris bronze oxidation patina
-function bronzeFoundryMap() {
+export function bronzeFoundryMap() {
   const map = texture(256, (c, w) => {
     const img = c.createImageData(w, w)
     const d = img.data
@@ -72,7 +72,7 @@ function bronzeFoundryMap() {
         const u = x / w, v = y / w
         const fbm = vnoise(u, v, 4) * 0.46 + vnoise(u, v, 10) * 0.30 + vnoise(u, v, 24) * 0.24
         const pit = vnoise(u, v, 48) * 0.58 + hash(x, y) * 0.42
-        const hammer = vnoise(u * 0.8, v * 2.4, 20)
+        const hammer = vnoise(u, v*3, 20)
 
         // Organic domain-warped Voronoi edge distance -> sparse irregular ancient volcanic cracks
         const wu = u + (vnoise(u, v, 6) - 0.5) * 0.085
@@ -106,22 +106,49 @@ function bronzeFoundryMap() {
   return map
 }
 
+// Pairs of mirrored cloud scrolls. Project onto the mask and broad panels,
+// fading the engraving before the lines become smaller than a pixel.
+function engravedClouds() {
+  const tile = texture(256,c=>{
+    c.fillStyle='black'
+    c.fillRect(0,0,256,256)
+    c.strokeStyle='white'
+    c.lineWidth=4
+    c.lineCap=c.lineJoin='round'
+    const spiral=new Path2D('M0 50 L24 50 Q36 50 36 38 C36 2 91 2 91 32 C91 58 53 60 53 36 C53 22 73 21 73 34 Q73 39 67 39 M0 61 L52 61 Q92 70 99 45 Q116 11 128 10 M0 28 L20 28 Q25 12 40 10 M101 58 L128 26')
+    for(let row=0;row<4;row++){
+      for(let i=-1;i<=1;i++)for(let dir of [-1,1]){
+        c.save()
+        c.translate(256*i+128*(row%2)+(dir<0?256:0),row*64)
+        c.scale(dir,1)
+        c.stroke(spiral)
+        c.restore()
+      }
+    }
+  })
+  tile.wrapS=tile.wrapT=T.RepeatWrapping
+  tile.colorSpace=T.NoColorSpace
+  return tile
+}
+
 // Ancient Shang-Zhou cast bronze PBR + baked vertex cavity AO + organic foundry grain + sharp silhouette Fresnel rim.
-export function temper(model) {
+export function temper(model,foundryMap) {
   const reflection = bronzeReflection()
-  const foundryMap = bronzeFoundryMap()
+
   const sharedUniforms = {
     uPatina: { value: foundryMap },
+    uScroll: { value: engravedClouds() },
     uTime: { value: 0 },
     uRage: { value: 0 },
     uCharge: { value: 0 },
     uImpact: { value: 0 },
+    uFracture: { value: 0 },
   }
 
   const specs = [
     // [name, hexColor, metalness, roughness, envIntensity, rimScale, crackStrength]
-    ['BossBronzeDark', 0x524840, 0.56, 0.52, 0.88, 1.00, 1.0],
-    ['BossBronzeGilt', 0xdca452, 0.72, 0.34, 1.02, 0.62, 0.22],
+    ['BossBronzeDark', 0x5d5246, 0.74, 0.42, 1.18, 1.00, 1.0],
+    ['BossBronzeGilt', 0xd7a35b, 0.8, 0.32, 1.24, 0.62, 0.22],
     ['BossStoneRuins', 0x31363d, 0.10, 0.89, 0.52, 0.65, 0.55],
   ]
 
@@ -135,11 +162,13 @@ export function temper(model) {
       mat.envMap = reflection
       mat.envMapIntensity = envIntensity
       mat.onBeforeCompile = s => {
+        s.uniforms.uScroll = sharedUniforms.uScroll
         s.uniforms.uPatina = sharedUniforms.uPatina
         s.uniforms.uTime = sharedUniforms.uTime
         s.uniforms.uRage = sharedUniforms.uRage
         s.uniforms.uCharge = sharedUniforms.uCharge
         s.uniforms.uImpact = sharedUniforms.uImpact
+        s.uniforms.uFracture = sharedUniforms.uFracture
         s.uniforms.uRimScale = { value: rimScale }
         s.uniforms.uCrackStrength = { value: crackStrength }
 
@@ -148,8 +177,8 @@ export function temper(model) {
           '#include <begin_vertex>\nvObjPos = position;\nvObjNorm = normalize(normal);'
         )
         s.fragmentShader = `
-          uniform sampler2D uPatina;
-          uniform float uTime, uRage, uCharge, uImpact, uRimScale, uCrackStrength;
+          uniform sampler2D uPatina, uScroll;
+          uniform float uTime, uRage, uCharge, uImpact, uRimScale, uCrackStrength, uFracture;
           varying vec3 vObjPos;
           varying vec3 vObjNorm;
           vec3 sampleTriplanar(vec3 p, vec3 n, float scale) {
@@ -167,20 +196,46 @@ export function temper(model) {
           vec3 triFine = sampleTriplanar(vObjPos, vObjNorm, 0.52);
           vec3 triMacro = sampleTriplanar(vObjPos, vObjNorm, 0.16);
           float pit = triFine.r;
+          float intact = triMacro.b*.53 + triFine.b*.23 + pit*.24 - uFracture;
+          if(intact < 0.) discard;
           float crack = triFine.g * uCrackStrength;
-          float oxide = smoothstep(0.45, 0.90, triMacro.b * 0.72 + triFine.b * 0.28);
+          float oxide = smoothstep(0.11, 0.47, triMacro.b * 0.52 + triFine.b * 0.48);
+          float tarnish = mix(0.30,1.0,uCrackStrength)*oxide;
+          // Fine chased lines across the broader cast plates. Anti-alias the
+          // recessed pattern as the camera retreats from the detail shot.
+          vec2 plate=vec2(abs(vObjPos.x)+.31*vObjPos.z,vObjPos.y+.18*vObjPos.z);
+          vec2 tile=plate*1.6;
+          float footprint=max(fwidth(tile.x),fwidth(tile.y));
+          float inlay=texture2D(uScroll,tile).r*(1.-smoothstep(.012,.053,footprint));
+          float line=inlay*uCrackStrength*(1.-oxide*.88)*abs(vObjNorm.z);
 
           // Cast-bronze hammered pits, dark ancient soot & subtle verdigris patina
-          diffuseColor.rgb *= (0.76 + pit * 0.34) * (1.0 - 0.32 * crack);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.028, 0.088, 0.076), oxide * 0.52 * uCrackStrength);
-          roughnessFactor = clamp(roughnessFactor + 0.24 * oxide + 0.18 * (pit - 0.5) + 0.14 * crack, 0.24, 0.96);
+          diffuseColor.rgb *= (0.48 + pit * .95) * (1.0 - 0.6 * crack);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.023, 0.116, 0.091), tarnish * 0.88);
+          diffuseColor.rgb += vec3(.19,.095,.03)*line;
+          roughnessFactor = clamp(roughnessFactor + 0.27 * tarnish + 0.39 * (pit - 0.5) + 0.12 * crack, 0.21, 0.94);
+          `
+        ).replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          // Project screen-space height differences back onto the tangent
+          // plane. This also works for the bevels exported without UVs.
+          vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
+          vec3 a=cross(sy,normal), b=cross(normal,sx);
+          float det=dot(sx,a);
+          float height=(pit*.011 - crack*.011 - line*.004 - oxide*.008);
+          vec3 grad=dFdx(height)*a+dFdy(height)*b;
+          normal=normalize(normal-sign(det)*grad/max(1e-7,abs(det)));
+          metalnessFactor*=1.-.6*tarnish;
           `
         ).replace(
           '#include <emissivemap_fragment>',
           `
           #include <emissivemap_fragment>
+          totalEmissiveRadiance += vec3(4.,1.38,.13)*smoothstep(0.,.08,uFracture)*(1.-smoothstep(0.,.07,intact));
           vec3 viewDirF = normalize(vViewPosition);
-          vec3 normF = normalize(vNormal);
+          vec3 normF = normal;
           float ndv = clamp(abs(dot(normF, viewDirF)), 0.0, 1.0);
           // Tight silhouette grazing Fresnel (kisses razor edges cleanly without washing flat faces)
           float fresnel = pow(1.0 - ndv, 3.6);
@@ -188,12 +243,12 @@ export function temper(model) {
           vec3 calmRim = mix(vec3(0.22, 0.52, 0.58), vec3(0.95, 0.66, 0.24), clamp(vObjNorm.y * 0.5 + 0.5, 0.0, 1.0));
           vec3 wrathRim = vec3(2.1, 0.36, 0.05);
           vec3 rimCol = mix(calmRim, wrathRim, uRage);
-          float rimBoost = (0.28 + 0.42 * uRage + 0.32 * uCharge + 0.85 * uImpact) * uRimScale;
+          float rimBoost = (0.13 + 0.16 * uRage + 0.16 * uCharge + 0.53 * uImpact) * uRimScale;
           totalEmissiveRadiance += rimCol * fresnel * rimBoost;
 
           // Sparse organic volcanic magma hairline cracks radiating from core during Berserk / heavy charge
           float coreProximity = exp(-length(vObjPos - vec3(0.0, 0.55, 0.4)) * 0.42);
-          float crackGlow = pow(clamp(crack, 0.0, 1.0), 1.55) * (0.06 * uCharge + 0.48 * uRage * (0.35 + 0.65 * coreProximity) + 0.32 * uImpact);
+          float crackGlow = pow(clamp(crack, 0.0, 1.0), 1.12) * (0.06 * uCharge + 1.02 * uRage * (0.35 + 0.65 * coreProximity) + 0.32 * uImpact);
           float hearthWave = 0.78 + 0.22 * sin(uTime * 4.2 - vObjPos.y * 2.2);
           vec3 magmaCol = mix(vec3(1.25, 0.56, 0.10), vec3(2.4, 0.28, 0.04), uRage);
           totalEmissiveRadiance += magmaCol * crackGlow * hearthWave;
@@ -233,8 +288,8 @@ export function mantle(group) {
       const v = clamp(0.5 - y / 13.8, 0, 1) // 0 at shoulder mount, 1 at trailing wind-whipped tail
       const taper = 0.36 + 0.72 * Math.sin(Math.min(1, v * 1.15) * Math.PI)
       // Dramatic sweeping arch rising above shoulders then streaming wide & deep behind the flanks!
-      const spreadX = side * (2.2 + 7.4 * Math.pow(v, 0.82) + 1.1 * Math.sin(v * 3.4))
-      const liftY = 1.6 * Math.sin(Math.min(1, v * 2.2) * Math.PI * 0.5) - 6.2 * Math.pow(v, 1.35)
+      const spreadX = side * (2.2 + 10.5 * Math.pow(v, 0.82) + 1.1 * Math.sin(v * 3.4))
+      const liftY = 3.5 * Math.sin(Math.min(1, v * 2.2) * Math.PI * 0.5) - 6.2 * Math.pow(v, 1.35)
       const trailZ = -1.6 * v - 4.2 * Math.pow(v, 1.15)
       pos.setXYZ(i, spreadX + x * taper * 0.85, liftY + x * 0.32 * taper, trailZ + x * 0.20 * side)
       uv.setXY(i, clamp((x / 1.85) + 0.5, 0, 1), v)
@@ -250,7 +305,7 @@ export function mantle(group) {
         void main() {
           vUv = uv;
           vec3 p = position;
-          float t = uTime * (1.75 + 0.90 * uRage + 1.0 * uCharge);
+          float t = uTime * 1.75 + uRage * 0.5 + uCharge * 0.35;
           float pin = smoothstep(0.0, 0.16, uv.y);
           float amp = pin * (0.55 + 1.35 * uv.y + 0.60 * uCharge + 0.80 * uStrike);
           float wave1 = sin(uv.y * 6.2 - t * 2.1 + uSide * 1.2);
@@ -272,7 +327,7 @@ export function mantle(group) {
           float sideMask = 1.0 - smoothstep(0.84, 1.0, edge);
 
           // Deep ceremonial obsidian-crimson silk + antique burnished-gold border embroidery + ember qi wisps
-          vec3 clothCol = mix(vec3(0.055, 0.062, 0.085), vec3(0.22, 0.035, 0.02), uRage);
+          vec3 clothCol = mix(vec3(0.135, 0.009, 0.012), vec3(0.22, 0.035, 0.02), uRage);
           float borderBand = smoothstep(0.70, 0.82, edge) * (1.0 - smoothstep(0.87, 0.96, edge));
           float qiWave = 0.5 + 0.5 * sin(vUv.y * 24.0 - uTime * 3.0);
           float innerScroll = smoothstep(0.82, 0.98, sin(vUv.y * 18.0 + sin(vUv.x * 10.0) * 1.4));
@@ -283,7 +338,7 @@ export function mantle(group) {
           col = mix(col, goldCol * (0.85 + 0.45 * uCharge), borderBand * 0.90);
           col += qiCol * innerScroll * (0.18 + 0.36 * qiWave + 0.65 * uCharge) * (1.0 - edge);
 
-          float alpha = rootFade * tailFade * sideMask * (0.62 + 0.26 * borderBand) * uFade;
+          float alpha = rootFade * tailFade * sideMask * (0.89 + 0.10 * borderBand) * uFade;
           if (alpha < 0.01) discard;
           gl_FragColor = vec4(col, alpha);
         }
@@ -315,7 +370,7 @@ export function mantle(group) {
         float ang = atan(p.y, p.x);
         float swirl = sin(ang * 3.0 - uTime * (1.1 + uRage * 0.8) + r * 5.0);
         float wisps = 0.5 + 0.5 * sin(p.x * 6.0 + swirl * 1.4 - uTime * 1.3) * cos(p.y * 4.8 - uTime * 1.8);
-        float mask = exp(-r * r * 2.5) * smoothstep(1.0, 0.14, r) * (0.42 + 0.58 * wisps);
+        float mask = exp(-r * r * 2.5) * (1.0 - smoothstep(0.14, 1.0, r)) * (0.42 + 0.58 * wisps);
         vec3 base = mix(vec3(0.12, 0.30, 0.38), vec3(0.92, 0.18, 0.04), uRage);
         vec3 hot = mix(vec3(0.95, 0.55, 0.16), vec3(1.75, 0.34, 0.05), uRage);
         vec3 col = mix(base, hot, wisps * (0.40 + 0.55 * uCharge));
@@ -346,8 +401,8 @@ export function mantle(group) {
       varying float vHeat, vAlpha;
       void main() {
         float a0 = position.x;
-        float h = fract(position.y + uTime * (0.13 + 0.18 * position.z + 0.25 * uRage));
-        float ang = a0 + uTime * (0.72 + 1.3 * position.z + 0.85 * uRage) + h * 4.0;
+        float h = fract(position.y + uTime * (0.13 + 0.18 * position.z) + 0.25 * uRage);
+        float ang = a0 + uTime * (0.72 + 1.3 * position.z) + 0.85 * uRage + h * 4.0;
         float pull = 1.0 - 0.36 * uCharge + 0.42 * uStrike;
         float radius = (2.1 + 4.8 * position.z) * (0.62 + 0.58 * sin(h * 3.14159)) * pull;
         vec3 p = vec3(cos(ang) * radius, (h - 0.52) * 11.4, sin(ang) * radius * 0.58 - 0.8);
@@ -384,42 +439,11 @@ export function mantle(group) {
   }
 }
 
-// Broken columns recede into the mist. Shared geometry keeps the arena to two draws.
-export function ruins(scene) {
-  const basalt = texture(256, (c, w) => {
-    c.fillStyle = '#544d48'
-    c.fillRect(0, 0, w, w)
-    for (let i = 0; i < 6500; i++) {
-      c.fillStyle = i % 2 ? '#16151650' : '#9888772a'
-      c.fillRect(Math.random() * w, Math.random() * w, 1 + Math.random() * 4, Math.random() * 13)
-    }
-    c.fillStyle = '#121216'
-    for (let y = 0; y < w; y += 32) c.fillRect(0, y, w, 1)
-    for (let x = 0; x < w; x += 32) c.fillRect(x, 0, 2, w)
-  })
-  basalt.wrapT = T.RepeatWrapping
-  basalt.repeat.y = 3
-  const stone = new T.MeshStandardMaterial({ map: basalt, bumpMap: basalt, bumpScale: .65, roughness: .94, flatShading: true })
-  const shafts = new T.InstancedMesh(new T.CylinderGeometry(.84, 1, 1, 8), stone, 72)
-  const block = new T.Object3D()
-  for (let i = 0; i < 24; i++) {
-    const side = i % 2 ? 1 : -1, d = Math.floor(i / 2)
-    const x = side * (12 + d * 2.8 + Math.sin(i * 72) * 4), z = -19 - d * 5.2
-    const top = -7 + Math.sin(i * 45) * 8 + d * .95
-    for (let j = 0; j < 3; j++) {
-      block.position.set(x, top + [-21, 0, -1.4][j], z)
-      block.scale.set(1, 1, 1).multiplyScalar(j === 0 ? 1.8 : 2.1)
-      block.scale.y = j === 0 ? 42 : .54
-      block.rotation.set(0, i, .025 * Math.sin(i * 7))
-      block.updateMatrix()
-      shafts.setMatrixAt(3 * i + j, block.matrix)
-    }
-  }
-  scene.add(shafts)
+export function embers(scene) {
   const dust = new T.BufferGeometry()
   const data = Float32Array.from({ length: 1350 * 3 }, () => Math.random())
   dust.setAttribute('position', new T.BufferAttribute(data, 3))
-  const embers = new T.Points(dust, new T.ShaderMaterial({
+  const fireflies = new T.Points(dust, new T.ShaderMaterial({
     uniforms: { time: { value: 0 }, rage: { value: 0 } },
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     vertexShader: `
@@ -442,47 +466,10 @@ export function ruins(scene) {
         gl_FragColor=vec4(mix(vec3(.86,.57,.26),vec3(3.,.48,.06),rage),brightness*f*f);
       }`
   }))
-  embers.frustumCulled = false
-  scene.add(embers)
+  fireflies.frustumCulled = false
+  scene.add(fireflies)
   return (t, rage) => {
-    embers.material.uniforms.time.value = t
-    embers.material.uniforms.rage.value = +rage
-  }
-}
-
-// Curved, tapered edge with a fading wake, aligned with the damaging plane.
-export function bladeWave() {
-  const root = new T.Group()
-  const path = new T.PlaneGeometry(1, 1, 32, 8)
-  const pos = path.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const u = 2 * pos.getX(i), v = pos.getY(i) + .5
-    const tongue = .88 + .14 * Math.sin(u * 12) + .08 * Math.sin(u * 37)
-    pos.setXYZ(i, u * (1.1 + .25 * v), (.15 + 1.12 * v * tongue) * (1 - u * u), -u * u * .28 - v * 3.1)
-  }
-  const mat = lightMat(null, 0xff9131)
-  mat.onBeforeCompile = s => {
-    s.vertexShader = 'varying vec2 trail;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntrail=uv;')
-    s.fragmentShader = 'varying vec2 trail;\n' + s.fragmentShader.replace('#include <color_fragment>', `
-      #include <color_fragment>
-      float edge=exp(-trail.y*22.);
-      float filaments=sin(67.*trail.x+sin(trail.y*6.+trail.x*11.)*3.);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.06,.008),smoothstep(0.,.65,trail.y));
-      diffuseColor.rgb+=vec3(4.,2.,.85)*edge;
-      diffuseColor.a*=.76+.24*filaments;
-      diffuseColor.a*=pow(max(0.,1.-trail.y),1.3)*(1.-pow(abs(trail.x*2.-1.),6.));
-    `)
-  }
-  mat.forceSinglePass = true
-  mesh(root, path, mat)
-  const spine = mesh(root, new T.OctahedronGeometry(1), new T.MeshBasicMaterial())
-  spine.scale.set(1, .056, .15)
-  return {
-    root, update(o) {
-      root.rotation.set(0, 0, o.angle)
-      root.scale.setScalar(Math.min(1, .15 + o.age * 2.6))
-      mat.color.setHex(o.rage ? 0xff2406 : 0xff8c26).multiplyScalar(2.1)
-      spine.material.color.setHex(o.rage ? 0xff5a22 : 0xffd07c).multiplyScalar(3)
-    }
+    fireflies.material.uniforms.time.value = t
+    fireflies.material.uniforms.rage.value = +rage
   }
 }

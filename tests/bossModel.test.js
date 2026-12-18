@@ -2,7 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { Box3, Vector3 } from 'three'
+import { Box3, Group, Vector3 } from 'three'
+import { Voyage } from '../src/voyage.js'
+import { MELEE_CONTACT } from '../src/sentinel.js'
+import { meleePose } from '../src/sentinelPose.js'
 import { BOSS_PHASES, BOSS_PIVOTS, loadBossModel, parseBossGlb } from '../src/bossModel.js'
 
 const GLB_FILE = resolve('public/models/boss-sentinel.glb')
@@ -87,4 +90,37 @@ test('boss animator articulates halos, furnace heart, four arms, and phase 1/2 a
   }
   const offlineBoss = await loadBossModel('./models/boss-sentinel.glb', fakeDoc)
   assert.ok(offlineBoss.nodes.BossRoot)
+})
+
+test('the three pursuit strikes bring the actual GLB cutting edges to the locked point',async()=>{
+  const bytes=await readFile(GLB_FILE)
+  const model=await parseBossGlb(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength))
+  const group=new Group()
+  group.add(model.root)
+  model.root.scale.setScalar(3.15)
+  model.root.position.set(0,-.92*3.15,-.58*3.15)
+  model.setPhase(BOSS_PHASES.BERSERK)
+  const g=new Voyage()
+  g.startBossTest()
+  g.boss.rage=true
+  const strikes=[]
+  for(let i=0;i<60*9;i++){
+    g.tick(1/60)
+    const b=g.boss, m=b.melee
+    if(!m?.contact || strikes.length===b.round)continue
+    assert.equal(m.u,MELEE_CONTACT)
+    group.position.set(b.x,b.y,b.z)
+    const reverse=m.move===0 && m.side<0
+    const blade=m.move===0 && !reverse?'GeMoltenEdge':'HalberdMoltenEdge'
+    const edge=model.nodes[blade]
+    strikes.push(blade)
+    for(const scale of [1,.53]){
+      group.scale.setScalar(scale)
+      model.update(b.age*.72,0,1,{move:b.move,melee:true,reverse,aimX:b.aimX,aimY:b.aimY})
+      meleePose(model,m)
+      const point=edge.localToWorld(edge.geometry.boundingSphere.center.clone())
+      assert.ok(point.distanceTo(new Vector3(m.aimX,m.aimY,0))<.35)
+    }
+  }
+  assert.deepEqual(strikes,['GeMoltenEdge','HalberdMoltenEdge','HalberdMoltenEdge'])
 })

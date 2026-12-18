@@ -1,6 +1,6 @@
 import math
 import bmesh
-from mathutils import Euler, Vector
+from mathutils import Euler, Matrix, Vector
 import boss_kit as kit
 
 
@@ -328,58 +328,57 @@ def build_torso_and_heart(root, mats):
                 wing_sections.append(ring)
             kit.append_loft(target_bm, wing_sections, cap_ends=True, closed_ring=True)
 
-        # Draped hanging bronze scale-lappet shoulder curtain shielding the upper-arm joint
-        for lp in range(3):
-            lx = side * (1.36 + lp * 0.16)
-            ly = -0.18 + (lp - 1) * 0.22
-            lz = 0.80 - lp * 0.04
-            kit.append_box(
-                bm_paul_bronze,
-                (0.24, 0.12, 0.44),
-                location=(lx, ly, lz),
-                rotation=(0.08 * (lp - 1), side * 0.34, side * 0.22),
-                taper=(0.68, 0.72),
-            )
-            kit.append_box(
-                bm_paul_gilt,
-                (0.18, 0.06, 0.07),
-                location=(lx + side * 0.06, ly - 0.04, lz - 0.18),
-                rotation=(0.08 * (lp - 1), side * 0.34, side * 0.22),
-                taper=(0.75, 0.75),
-            )
+        # A ridge-backed lion's head caps each shoulder. Build the brow and jaw
+        # in its own tilted frame so both eyes stay inset as the arm swings.
+        frame = Matrix.Translation((side * 1.55, -0.44, 1.08)) @ Euler(
+            (-0.08, -side * 0.16, side * 0.33), 'XYZ'
+        ).to_matrix().to_4x4()
+        profile = [
+            (-0.38, 0.12, 0.12), (-0.29, 0.29, 0.21),
+            (-0.04, 0.45, 0.28), (0.17, 0.49, 0.27),
+            (0.37, 0.33, 0.22), (0.45, 0.14, 0.13),
+        ]
+        kit.append_loft(bm_paul_bronze, [
+            _torso_ring(rx, ry, z, front_flat=0.97) for z, rx, ry in profile
+        ], xform=frame)
+        for s in (-1, 1):
+            def strand(bm, path, r):
+                pts = [(s * x, y, z) for x, y, z in path]
+                kit.append_tube_curve(bm, pts, r, sides=5, xform=frame)
 
-        # Deeply chiseled Taotie Beast-Head Shoulder Mask (兽首吞肩) devouring the upper arm
-        bx, by, bz = side * 1.44, -0.34, 1.10
-        kit.append_box(
-            bm_paul_bronze,
-            (0.48, 0.32, 0.44),
-            location=(bx, by, bz),
-            rotation=(0.14, side * -0.24, side * 0.32),
-            taper=(0.62, 0.70),
-        )
-        kit.append_box(
-            bm_paul_gilt,
-            (0.50, 0.17, 0.11),
-            location=(bx + side * 0.04, by - 0.13, bz + 0.13),
-            rotation=(0.16, side * -0.26, side * 0.34),
-            taper=(0.72, 0.72),
-        )
-        for fang_s in (-1.0, 1.0):
-            f_pts = [
-                (bx + side * 0.08 + fang_s * 0.12, by - 0.09, bz - 0.13),
-                (bx + side * 0.14 + fang_s * 0.14, by - 0.15, bz - 0.27),
-                (bx + side * 0.12 + fang_s * 0.09, by - 0.17, bz - 0.38),
-            ]
-            kit.append_tube_curve(bm_paul_gilt, f_pts, [0.036, 0.026, 0.008], sides=5)
+            strand(bm_paul_gilt, [
+                (0, -.31, .115), (.105, -.32, .138), (.24, -.29, .222),
+                (.39, -.20, .265), (.52, -.14, .38)
+            ], [.04, .066, .067, .054, .009])
+            strand(bm_paul_glow, [
+                (.068, -.31, .064), (.157, -.311, .073), (.29, -.237, .149)
+            ], [.008, .021, .007])
+            strand(bm_paul_gilt, [
+                (.135, -.335, -.067), (.28, -.27, -.005), (.40, -.2, .094),
+                (.395, -.171, -.02), (.31, -.225, -.103)
+            ], [.028, .036, .037, .026, .01])
+            strand(bm_paul_gilt, [
+                (.14, -.33, -.125), (.176, -.359, -.231),
+                (.185, -.346, -.31), (.12, -.296, -.445)
+            ], [.06, .05, .039, .005])
+            strand(bm_paul_bronze, [
+                (.23, -.19, .195), (.35, -.144, .31),
+                (.405, -.123, .46), (.38, -.11, .59)
+            ], [.122, .115, .073, .009])
+        kit.append_tube_curve(bm_paul_gilt, [(0, -.235, .348), (0, -.335, .17),
+            (0, -.36, -.005), (0, -.402, -.09), (0, -.393, -.155)],
+            [.012, .044, .065, (.082, .14), .036], sides=6, xform=frame)
 
-        # Narrow fierce burning beast eyes on shoulder mask
-        for eye_s in (-1.0, 1.0):
-            kit.append_box(
-                bm_paul_glow,
-                (0.10, 0.05, 0.036),
-                location=(bx + side * 0.06 + eye_s * 0.11, by - 0.15, bz + 0.03),
-                rotation=(0.12, side * -0.22, side * 0.34),
-            )
+        # Three overlapping scalloped plates wrap down behind the mask.
+        for i in range(3):
+            x, z = 1.62 + .084 * i, 1.34 - .213 * i
+            inner = [(side * x, -.33, z), (side * (x + .25), -.14, z + .02),
+                     (side * (x + .49), .12, z + .16)]
+            outer = [(side * (x + .18), -.39, z - .35),
+                     (side * (x + .52), -.22, z - .21),
+                     (side * (x + .64), .10, z + .19)]
+            kit.append_blade_arc(bm_paul_bronze, inner, outer, [.08, .124, .035])
+            kit.append_tube_curve(bm_paul_gilt, outer, [.031, .035, .015], sides=5)
 
         # Soaring fluted gilt shoulder dragon-horn curling grandly skyward
         sh_horn_pts = [
@@ -409,7 +408,7 @@ def build_torso_and_heart(root, mats):
         ]
         kit.append_blade_arc(bm_paul_gilt if i % 2 == 1 else bm_paul_bronze, in_pts, out_pts, [0.042, 0.060, 0.022])
 
-    kit.finish_bmesh("PauldronsAndSpinesBronze", bm_paul_bronze, bronze, parent=torso, bevel_width=0.014, angle_deg=42.0)
+    kit.finish_bmesh("PauldronsAndSpinesBronze", bm_paul_bronze, bronze, parent=torso, bevel_width=0.014, angle_deg=70.0)
     kit.finish_bmesh("PauldronsAndSpinesGilt", bm_paul_gilt, gilt, parent=torso, bevel_width=0.0)
     kit.finish_bmesh("PauldronBeastEyes", bm_paul_glow, core_glow, parent=torso, bevel_width=0.0)
 
@@ -463,6 +462,28 @@ def build_torso_and_heart(root, mats):
             [0.024, 0.030, 0.012],
             sides=5,
         )
+
+    # Outward sweeping pleats silhouette the waist against the black stone tail.
+    for side in (-1, 1):
+        for i in range(3):
+            dx = i * .235
+            dz = i * .195
+            y = -.698 + i * .204
+            inner = [
+                (side*(.22+dx*.45), y, .02), (side*(.32+dx), y-.05, -.52),
+                (side*(.44+dx*1.26), y+.08, -1.23+dz),
+                (side*(.76+dx*1.5), y+.24, -1.98+dz)
+            ]
+            outer = [
+                (side*(.52+dx*.45), y+.16, .14), (side*(.81+dx), y-.02, -.40),
+                (side*(.88+dx*1.31), y+.08, -1.15+dz),
+                (side*(.77+dx*1.5), y+.245, -1.98+dz)
+            ]
+            kit.append_blade_arc(bm_skirt_bronze, inner, outer, [.047,.109,.076,.009])
+            kit.append_tube_curve(bm_skirt_gilt, outer, [.024,.037,.022,.007], sides=5)
+            kit.append_tube_curve(bm_skirt_gilt, [
+                inner[1], (side*(.61+dx*1.15), y-.117, -.968+dz*.5), outer[1]
+            ], [.019,.033,.017], sides=5)
 
     # 2 symmetrically paired front hanging forged antique-gilt bronze chains flanking the war-skirt
     for ang_deg in (-132.0, -48.0):
@@ -554,7 +575,7 @@ def build_head_crown(torso, mats):
     core_glow = mats["BossCoreGlow"]
     rune_glow = mats["BossRuneGlow"]
 
-    head = kit.make_pivot("HeadCrown", location=(0.0, -0.14, 1.74), parent=torso)
+    head = kit.make_pivot("HeadCrown", location=(0.0, -0.245, 1.78), parent=torso)
 
     bm_head_bronze = bmesh.new()
     bm_head_gilt = bmesh.new()
@@ -608,8 +629,8 @@ def build_head_crown(torso, mats):
         kit.append_tube_curve(bm_head_gilt, brow_pts, brow_rads, sides=6)
 
         # Razor-sharp narrow slanted molten eye-slits deep under the overhanging brow (ancient terror, zero cartoon blocks!)
-        eye_in = [(side * 0.08, -0.41, 0.22), (side * 0.31, -0.35, 0.29)]
-        eye_out = [(side * 0.10, -0.42, 0.25), (side * 0.34, -0.36, 0.32)]
+        eye_in = [(side * 0.068, -0.453, 0.208), (side * 0.336, -0.393, 0.29)]
+        eye_out = [(side * 0.10, -0.457, 0.255), (side * 0.364, -0.388, 0.356)]
         kit.append_blade_arc(bm_head_core, eye_in, eye_out, [0.016, 0.014])
 
         # Ceremonial bronze mask fangs flanking the solemn jaw
@@ -620,10 +641,39 @@ def build_head_crown(torso, mats):
         ]
         kit.append_tube_curve(bm_head_gilt, fang_pts, [0.026, 0.022, 0.008], sides=5)
 
-        # Swept gilded Sanxingdui ear-wing crest flaring gracefully behind the temples
-        ear_in = [(side * 0.42, -0.10, 0.06), (side * 0.46, -0.06, 0.24), (side * 0.42, -0.02, 0.40)]
-        ear_out = [(side * 0.62, -0.02, 0.14), (side * 0.72, 0.06, 0.34), (side * 0.58, 0.08, 0.50)]
-        kit.append_blade_arc(bm_head_gilt, ear_in, ear_out, [0.018, 0.024, 0.012])
+        # Mask lacings follow the cheekbone, then roll under the chin.
+        kit.append_tube_curve(bm_head_gilt, [
+            (side*.043,-.487,.183), (side*.137,-.452,.125),
+            (side*.31,-.416,.16), (side*.464,-.297,.30),
+            (side*.476,-.247,.218), (side*.335,-.376,.052),
+            (side*.278,-.411,.091)
+        ], [.012,.023,.03,.018,.02,.022,.012], sides=5)
+        kit.append_tube_curve(bm_head_gilt, [
+            (side*.54,-.163,.26), (side*.525,-.241,.10),
+            (side*.379,-.329,-.046), (side*.236,-.427,-.09),
+            (side*.128,-.444,-.246), (0,-.469,-.36)
+        ], [.011,.025,.024,.018,.021,.007], sides=5)
+        kit.append_blade_arc(bm_head_bronze,
+            [(side*.036,-.469,.083), (side*.11,-.439,.06),
+             (side*.206,-.412,.106), (side*.285,-.36,.144)],
+            [(side*.016,-.534,.048), (side*.099,-.51,-.024),
+             (side*.154,-.495,-.114), (side*.218,-.471,-.221)],
+            [.045,.058,.041,.012])
+        # Polished inlaid ridges between the outer crest and recessed third eye.
+        kit.append_tube_curve(bm_head_gilt, [
+            (side*.045,-.471,.612), (side*.153,-.445,.47),
+            (side*.31,-.398,.522), (side*.4,-.302,.586)
+        ], [.018,.024,.023,.013], sides=5)
+
+        # Twin swept ear feathers stand clear of the cheek trim.
+        for i in range(2):
+            z = .105 + i*.166
+            inner = [(side*.345,-.18,z), (side*.56,-.121,z+.04),
+                     (side*.734,.0,z+.127), (side*.906,.08,z+.35)]
+            outer = [(side*.395,-.166,z+.184), (side*.609,-.125,z+.218),
+                     (side*.775,.03,z+.237), (side*.914,.08,z+.355)]
+            kit.append_blade_arc(bm_head_bronze, inner, outer, [.058,.076,.047,.005])
+            kit.append_tube_curve(bm_head_gilt, inner, [.035,.026,.023,.007], sides=5)
 
     # Sharp architectural bronze nasal ridge + gilt midline crest
     nasal_pts = [(0.0, -0.44, 0.36), (0.0, -0.49, 0.22), (0.0, -0.45, 0.06)]
@@ -686,6 +736,18 @@ def build_head_crown(torso, mats):
         tine_rads = [(0.066, 0.056), (0.050, 0.042), (0.032, 0.026), (0.012, 0.012)]
         kit.append_tube_curve(bm_head_gilt, tine_pts, tine_rads, sides=6)
 
+        # Long rear tines read separately from the main silhouette in profile.
+        kit.append_tube_curve(bm_head_bronze, [
+            (side*.43,-.05,.63), (side*.76,-.006,.79),
+            (side*1.025,.094,1.076), (side*1.15,.117,1.38),
+            (side*1.09,.16,1.62)
+        ], [.145,.126,.106,.058,.007], sides=7)
+        for j in range(2):
+            z = .07*j
+            kit.append_tube_curve(bm_head_gilt, [
+                (side*(.522+z),-.009,.689+z), (side*(.558+z),.002,.722+z),
+            ], [.167-z*.25,.166-z*.25], sides=8)
+
     # 4. Towering Imperial Tianmen Pagoda Crown (天门神冕): Tiered diadem + Twin Heavenly Gate Pillars + Central Spire
     diadem_steps = 10
     diadem_pts, diadem_rads = [], []
@@ -736,6 +798,33 @@ def build_head_crown(torso, mats):
         fin_out = [(side * 0.64, 0.20, 0.72), (side * 0.82, 0.32, 0.96), (side * 0.70, 0.38, 1.14)]
         kit.append_blade_arc(bm_head_gilt, fin_in, fin_out, [0.024, 0.028, 0.012])
 
+    # Fan of cast crown plates with a single narrow inlay beneath each blade.
+    for side in (-1, 1):
+        for i in range(2):
+            w = .20 + i*.186
+            h = 1.62 - i*.24
+            inner = [(side*(w-.153),-.18,.84), (side*(w-.107),-.183,1.087),
+                     (side*(w+.092),-.124,h)]
+            outer = [(side*w,-.135,.84), (side*(w+.108),-.114,1.135),
+                     (side*(w+.104),-.11,h)]
+            kit.append_blade_arc(bm_head_bronze, inner, outer, [.038,.077,.005])
+            kit.append_tube_curve(bm_head_gilt, [
+                (side*(w-.053),-.196,.958), (side*(w-.044),-.234,1.123),
+                (side*(w+.095),-.121,h)
+            ], [.012,.024,.005], sides=5)
+        # Beaded lower lamellae behind the cheek.
+        for j in range(3):
+            x, y = .44+j*.066, -.13+j*.095
+            kit.append_tube_curve(bm_head_bronze, [(side*x,y,.185), (side*(x+.03),y,-.142),
+                                  (side*(x-.013),y,-.386+j*.063)], [.085,.071,.025], sides=5)
+            kit.append_tube_curve(bm_head_gilt, [(side*(x-.003),y,-.297+j*.063),
+                                  (side*(x-.017),y,-.348+j*.063)], [.045,.039], sides=5)
+
+    # Lift the mask and broaden the forehead without elongating the crown.
+    for part in (bm_head_bronze, bm_head_gilt, bm_head_core, bm_head_rune):
+        for vert in part.verts:
+            vert.co.x *= 1.14
+            vert.co.z *= 1.11 if vert.co.z <= .6 else 1.0 + .066 / vert.co.z
     kit.finish_bmesh("HeadMaskBronze", bm_head_bronze, bronze, parent=head, bevel_width=0.010, angle_deg=42.0)
     kit.finish_bmesh("HeadCrownGilt", bm_head_gilt, gilt, parent=head, bevel_width=0.0)
     kit.finish_bmesh("HeadEyesGlow", bm_head_core, core_glow, parent=head, bevel_width=0.0)

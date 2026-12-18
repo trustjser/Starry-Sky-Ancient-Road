@@ -22,6 +22,11 @@ function pilot(game) {
   for (const { axis, pos } of game.rays) {
     if (Math.abs(game[axis] - pos) < 1.8) input[axis] = pos > 0 ? -1 : 1
   }
+  const b = game.boss
+  if (b?.skill && b.move !== 1) {
+    if (b.move === 0 || (b.rage && !b.melee)) input.y = b.aimY > 0 ? -1 : 1
+    if (b.move === 2) input.x = b.aimX > 0 ? -1 : 1
+  }
   return input
 }
 

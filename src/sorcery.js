@@ -172,7 +172,7 @@ export function swordArray(parent,runes){
     if(!sim.speed)age=0
     age=sim.cd.shot>0?.7:Math.max(0,age-dt)
     group.visible=age>0 && !sim.dragon
-    formation.visible=!sim.shield
+    formation.visible=!sim.shield && !sim.boss
     formation.material.opacity=age*.56
     formation.rotation.z=-sim.t*.48
     swords.forEach((s,i)=>{

@@ -111,7 +111,7 @@ export function createBossAnimator(gltfScene) {
   function update(t, charge = 0, strike = 0, ctx = null) {
     const rage = phase === BOSS_PHASES.BERSERK ? 1.32 : 1.0
     const isRage = phase === BOSS_PHASES.BERSERK
-    const w = t * rage
+    const w = ctx?.clock ?? t * rage
 
     // Combat context (optional 4th arg; defaults keep legacy 3-arg calls smoothly articulated)
     const move = ctx ? ctx.move : 2
@@ -137,7 +137,7 @@ export function createBossAnimator(gltfScene) {
     // 1. TorsoCore: weighty coil, pitch, lunge, roar arch, and parry slump
     const torsoYaw =
       0.06 * sway
-      + mSweep * (-0.42 * charge + 0.54 * strike)
+      + mSweep * (ctx?.reverse?-1:1) * (-0.42 * charge + 0.54 * strike)
       + mSlam * (0.28 * charge - 0.24 * strike)
     const torsoPitch =
       0.035 * Math.cos(w * 1.55)
@@ -209,30 +209,29 @@ export function createBossAnimator(gltfScene) {
 
     // 5. Counter-Rotating Grand Armillary Halos
     if (nodes.HaloOuter && rest.HaloOuter) {
-      const slow = 1 - 0.65 * stagger
       nodes.HaloOuter.rotation.set(
         rest.HaloOuter.rot.x + 0.04 * Math.sin(w * 0.7) - 0.12 * ignite,
         rest.HaloOuter.rot.y + 0.05 * Math.cos(w * 0.55),
-        rest.HaloOuter.rot.z + w * 0.28 * slow + charge * 0.48 + ignite * 0.85
+        rest.HaloOuter.rot.z + w * 0.28 + charge * 0.48 + ignite * 0.85
       )
     }
     if (nodes.HaloInner && rest.HaloInner) {
-      const slow = 1 - 0.65 * stagger
       nodes.HaloInner.rotation.set(
         rest.HaloInner.rot.x - 0.04 * Math.sin(w * 0.85),
         rest.HaloInner.rot.y,
-        rest.HaloInner.rot.z - w * 0.62 * slow - charge * 1.05 + strike * 0.75 - ignite * 1.4
+        rest.HaloInner.rot.z - w * 0.62 - charge * 1.05 + strike * 0.75 - ignite * 1.4
       )
     }
 
-    // 6. Articulated Upper Arms (Shoulder -> Elbow Forearm -> Weapon) — ZERO self-clipping!
+    // 6. Articulated Upper Arms (Shoulder -> Elbow Forearm -> Weapon)
     // Left Upper Arm (ArmUpperL -> ForearmUpperL -> WeaponGe)
+    const leftSweep = ctx?.reverse ? 0 : mSweep
+    const crossRage = isRage && !ctx?.melee ? mSlam : 0
     if (nodes.ArmUpperL && rest.ArmUpperL) {
       const r = rest.ArmUpperL
-      const crossRage = isRage ? mSlam : 0
       const rx =
         0.05 * breath
-        + mSweep * (-0.26 * charge + 0.38 * strike)
+        + leftSweep * (-0.26 * charge + 0.38 * strike)
         + mStar * (-0.30 * charge + 0.14 * strike)
         + mSlam * (-0.18 * charge + 0.24 * strike + crossRage * (-0.16 * charge + 0.32 * strike))
         - 0.34 * ignite
@@ -240,14 +239,14 @@ export function createBossAnimator(gltfScene) {
         + 0.28 * rise
       const ry =
         0.04 * sway
-        + mSweep * (-0.42 * charge + 0.88 * strike)
+        + leftSweep * (-0.42 * charge + 0.88 * strike)
         + mStar * (-0.34 * charge + 0.18 * strike)
         + mSlam * (-0.12 * charge + crossRage * (-0.34 * charge + 0.74 * strike))
         - 0.36 * ignite
         + 0.26 * rise
       const rz =
         -0.04 * breath
-        + mSweep * (-0.54 * charge + 0.26 * strike)
+        + leftSweep * (-0.54 * charge + 0.26 * strike)
         + mStar * (-0.46 * charge - 0.12 * strike)
         + mSlam * (-0.14 * charge - crossRage * 0.32 * charge)
         - 0.44 * ignite
@@ -257,24 +256,23 @@ export function createBossAnimator(gltfScene) {
     }
     if (nodes.ForearmUpperL && rest.ForearmUpperL) {
       const r = rest.ForearmUpperL
-      const crossRage = isRage ? mSlam : 0
       const rx =
         0.06 * breathLag
-        + mSweep * (-0.22 * charge + 0.26 * strike)
+        + leftSweep * (-0.22 * charge + 0.26 * strike)
         + mStar * (-0.24 * charge + 0.28 * strike)
         + mSlam * (-0.12 * charge + 0.18 * strike)
         - 0.22 * ignite
         + 0.34 * stagger
         - 0.24 * rise
       const ry =
-        mSweep * (-0.36 * charge + 0.46 * strike)
+        leftSweep * (-0.36 * charge + 0.46 * strike)
         + mStar * (-0.18 * charge + 0.12 * strike)
         + crossRage * (-0.26 * charge + 0.40 * strike)
         + 0.22 * rise
       // Counter-roll outward during Star-Burial & Ignite so WeaponGe frames outward, NEVER stabbing HeadCrown!
       const rz =
         0.04 * breathLag
-        + mSweep * (0.22 * charge - 0.16 * strike)
+        + leftSweep * (0.22 * charge - 0.16 * strike)
         + mStar * (0.34 * charge + 0.08 * strike)
         + 0.30 * ignite
       nodes.ForearmUpperL.rotation.set(r.rot.x + rx, r.rot.y + ry, r.rot.z + rz)
@@ -282,9 +280,9 @@ export function createBossAnimator(gltfScene) {
     if (nodes.WeaponGe && rest.WeaponGe) {
       const r = rest.WeaponGe
       nodes.WeaponGe.rotation.set(
-        r.rot.x + 0.03 * breathTip + mSweep * (0.18 * charge + 0.42 * strike) - 0.14 * ignite,
-        r.rot.y + mSweep * (-0.24 * charge + 0.38 * strike),
-        r.rot.z + mSweep * (0.38 * charge - 0.56 * strike) + mStar * (0.26 * charge) + 0.22 * ignite
+        r.rot.x + 0.03 * breathTip + leftSweep * (0.18 * charge + 0.42 * strike) - 0.14 * ignite,
+        r.rot.y + leftSweep * (-0.24 * charge + 0.38 * strike),
+        r.rot.z + leftSweep * (0.38 * charge - 0.56 * strike) + mStar * (0.26 * charge) + 0.22 * ignite
       )
     }
 

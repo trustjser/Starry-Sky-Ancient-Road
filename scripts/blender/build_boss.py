@@ -95,6 +95,49 @@ def apply_hard_surface_normals():
         mod.keep_sharp = False
 
 
+def bake_contact_shadows():
+    """Add short-range occlusion within each rigid part, so shadows follow posed limbs."""
+    from mathutils.bvhtree import BVHTree
+    groups = {}
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            groups.setdefault(obj.parent, []).append(obj)
+    # Cosine-weighted golden-angle spiral. Model vertices are in pivot space.
+    samples = []
+    for i in range(18):
+        radius = math.sqrt((i + .5) / 18)
+        theta = 2.399963 * i
+        samples.append(Vector((radius * math.cos(theta), radius * math.sin(theta),
+                               math.sqrt(1 - radius * radius))))
+    for objects in groups.values():
+        coords, faces = [], []
+        for obj in objects:
+            offset = len(coords)
+            coords.extend(obj.matrix_local @ v.co for v in obj.data.vertices)
+            faces.extend(tuple(offset + i for i in face.vertices) for face in obj.data.polygons)
+        tree = BVHTree.FromPolygons(coords, faces)
+        for obj in objects:
+            if obj.active_material.name in kit.EMISSIVE_MATERIALS:
+                continue
+            attr = obj.data.color_attributes.active_color
+            normal_matrix = obj.matrix_local.to_3x3().inverted().transposed()
+            for v in obj.data.vertices:
+                normal = (normal_matrix @ v.normal).normalized()
+                if normal.length_squared < 1e-8:
+                    continue
+                basis = normal.to_track_quat("Z", "Y")
+                start = obj.matrix_local @ v.co + normal * .004
+                hits = 0
+                for ray in samples:
+                    dist = tree.ray_cast(start, basis @ ray, .24)[3]
+                    if dist is not None:
+                        hits += 1 - dist / .24
+                shade = 1 - .72 * hits / len(samples)
+                color = attr.data[v.index]
+                r, g, b, _ = color.color
+                color.color = (r * shade, g * shade, b * shade, 1)
+
+
 def render_studio_previews(scene, render_dir):
     os.makedirs(render_dir, exist_ok=True)
     scene.render.engine = "BLENDER_EEVEE"
@@ -179,6 +222,7 @@ def main():
 
     apply_hard_surface_normals()
     stats = audit_hierarchy_and_geometry()
+    bake_contact_shadows()
 
     # Export clean runtime GLB (no studio lights/cameras)
     os.makedirs(os.path.dirname(out_glb), exist_ok=True)

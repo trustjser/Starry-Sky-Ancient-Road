@@ -1,3 +1,4 @@
+import { sequence } from './sentinelCamera.js'
 import { Exploration, stars, trialTime } from './explore.js'
 import { showChart } from './starChart.js'
 import { Flight } from './flight.js'
@@ -231,11 +232,9 @@ const progress=()=>Math.floor(100*game.distance/ROUTE)
 const hints=touch?'拖动左侧移动　按住剑气攻击':'WASD 移动　按住空格施放剑气'
 function resolveEvents(){
   for(const e of game.events){
-    sound.play(({summon:'ascend',awaken:'land',volley:'laser',ignite:'dragon',shatter:'kill',nova:'dash',heal:'orb',magnet:'orb',power:'orb',elixir:'orb',seal:'land'})[e.name]||e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage })
+    sound.play(({summon:'ascend',awaken:'land',volley:'laser',ignite:'dragon',shatter:'kill',nova:'dash',heal:'orb',magnet:'orb',power:'orb',elixir:'orb',seal:'land'})[e.name]||e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage, move:e.move, follow:e.follow, side:e.side })
     flight.effect(e)
     switch(e.name){
-      case 'ignite': flash('#ff4616',.28,420);break
-      case 'shatter': flash('#ffe7aa',.72,850);break
       case 'explore': report('点七星舆图选星　或按 F 引航',5);break
       case 'seal':
         try {localStorage.setItem('star-road-seals-'+game.difficulty,JSON.stringify([...game.seals]))}catch{}
@@ -251,7 +250,8 @@ function resolveEvents(){
         report(hints,5)
         break
       case 'damage':
-        flash('radial-gradient(transparent 22%, #ff1b0b)',0.9)
+        if(game.boss?.melee)flash('radial-gradient(transparent 35%, #ae180acc 81%, #600200)',.74,420)
+        else flash('radial-gradient(transparent 22%, #ff1b0b)',0.9)
         break
       case 'dragon':
         flash('#ffbf54',0.7,680)
@@ -278,6 +278,39 @@ function resolveEvents(){
   mood()
 }
 
+function drawDuel(b){
+  const cut=b && b.state!=='fight'
+  $('hud').classList.toggle('duelCut',!!cut)
+  $('bossReveal').hidden=!cut
+  $('sentinel').hidden=!b || !!cut
+  if(!b)return
+  if(cut){
+    const {u}=sequence(b)
+    const rise=b.state==='rise', broken=b.state==='fall'
+    $('bossVerse').textContent=rise?'北斗天门':broken?'天门重开':'炉心解封'
+    $('bossTitle').textContent=rise?'镇路太古战傀':broken?'古路已通':'焚天怒相'
+    const e=clamp((u-(rise ? .57 : .40))*8,0,1)*clamp((1-u)*10,0,1)
+    $('bossReveal').style.opacity=e
+    $('bossReveal').style.transform='translateY('+(1-e)*12+'px)'
+    return
+  }
+  $('sentinel').classList.toggle('rage',b.rage)
+  $('bossHp').style.transform='scaleX('+b.hp/b.max+')'
+  $('bossLag').style.transform='scaleX('+b.lag/b.max+')'
+  $('bossPercent').textContent=Math.ceil(b.hp/b.max*100)+'%'
+  $('bossPhase').textContent=b.rage?'焚天怒相':'天门守将'
+  const counter=b.stagger||b.perfect
+  $('bossCast').classList.toggle('counter',!!counter)
+  $('bossCast').textContent=b.stagger?'破势　双倍伤害':b.perfect?'瞬闪　双倍伤害':
+    b.skill || (b.move===1 && b.incoming>0 ? '星葬　留在阵心' : '')
+  const beat=$('guardBeat')
+  beat.hidden=counter>0||!!b.skill||!b.incoming||b.move===1
+  if(!beat.hidden){
+    beat.classList.toggle('ready',b.incoming<=.26)
+    beat.style.setProperty('--gap',Math.min(1,b.incoming/.94)*46+'%')
+  }
+}
+
 function drawUI(){
   const intro=game.phase==='intro'
   const win=game.phase==='win'
@@ -302,16 +335,7 @@ function drawUI(){
   if(game.phase!=='flight')return
   const boss=game.boss
   $('route').hidden=!!game.exploring||!!boss
-  $('sentinel').hidden=!boss
-  if(boss){
-    $('sentinel').classList.toggle('rage',boss.rage)
-    const percent=boss.hp/boss.max*100
-    $('bossHp').style.transform='scaleX('+percent/100+')'
-    $('bossLag').style.transform='scaleX('+boss.lag/boss.max+')'
-    $('bossPercent').textContent=Math.ceil(percent)+'%'
-    $('bossPhase').textContent=boss.rage?'焚天怒相':'天门守将'
-    $('bossCast').textContent=boss.stagger?'破势　双倍伤害':({rise:'临刃开盾，可破其势',ignite:'炉心暴走',fall:'天门已开'})[boss.state]||boss.skill
-  }
+  drawDuel(boss)
   $('compassBar').hidden=!game.exploring
   if(game.exploring){
     const i=game.target, site=stars[i], near=stars[game.active]
@@ -379,6 +403,7 @@ async function start(preview=''){
     $('retry').firstElementChild.textContent=retryLabel
     $('again').textContent=retryLabel
     if(preview==='boss'){
+      await flight.sentinel.ready
       game.startBossTest()
       resolveEvents()
     }else if(previewEnding){
@@ -396,9 +421,9 @@ async function start(preview=''){
     drawUI()
     world.hidden=false
     home.hidden=true
-    $('halt').hidden=!!preview
+    $('halt').hidden=!!preview && !game.bossTest
     flight.draw(game,0,false)
-    if(!previewEnding)flash('#030913',.96,1080)
+    if(!previewEnding)flash('#030913',.96,game.bossTest?360:1080)
     $('moveHint').innerHTML=game.exploring?(touch?'拖动转向与前进':'W S 进退　A D 转向　↑ ↓ 升降<br>M 星图　F 引航'):touch?'拖动移动':innerWidth>620?'<kbd>W A S D</kbd> 移动<br><kbd>空格</kbd> 持续攻击':'方向键移动'
     mood()
   } catch(error) {

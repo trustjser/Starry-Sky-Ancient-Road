@@ -118,29 +118,7 @@ export class SfxEngine {
       return
     }
 
-    if (ctx.type === 'sentinel') {
-      const pan = clamp(ctx.x / 8, -.6, .6)
-      if (event === 'windup') {
-        this._noiseBurst(now,.83,.13,190,2100,.49,pan)
-        this._tone(now,.86,.13,47,108,'triangle',.38,pan)
-        return
-      }
-      if (event === 'laser') {
-        this._noiseBurst(now,.56,.46,3600,115,.018,pan)
-        this._tone(now,.58,.38,133,31,'sine',.005,pan)
-        return
-      }
-      if (['hit','parry','crush'].includes(event)) {
-        const hard = event !== 'hit'
-        this._tone(now,hard?.46:.21,hard?.39:.2,158,39,'sine',.002,pan)
-        this._noiseBurst(now,.13,.26,3900,480,.001,pan)
-        for (const f of [731,1154,1931]) {
-          const pitch = event === 'parry' ? f*1.41 : f
-          this._tone(now,hard?.78:.19,hard?.096:.044,pitch,pitch*.97,'sine',.001,pan)
-        }
-        return
-      }
-    }
+    if (ctx.type === 'sentinel' && this._sentinel(event,ctx,now)) return
 
     const key = resolveSfxKey(event, ctx)
     if (!key) return
@@ -224,6 +202,112 @@ export class SfxEngine {
     this._route(env, pan)
     src.start(t)
     src.stop(t + dur + 0.02)
+  }
+
+  // A bronze strike rings at inharmonic intervals. Keep its high partials
+  // short on repeated sword hits, and let the lower modes carry big breaks.
+  _bronze(t,base,level,decay,pan) {
+    for (const [ratio,amp,tail] of [[1,1,1],[1.48,.69,.84],[2.71,.47,.6],[4.31,.32,.33]]) {
+      const f = base*ratio
+      this._tone(t,decay*tail,level*amp,f,f*.971,'sine',.002,pan)
+    }
+  }
+
+  _sentinel(event,ctx,t) {
+    const pan = clamp((ctx.x || 0)/8,-.6,.6)
+    const ring = ctx.move === 1, heavy = ctx.move === 2
+    // side is the direction of travel. Start the sound at the other end.
+    const side = ctx.side < 0 ? 1 : -1
+    switch (event) {
+      case 'ascend':
+      case 'dragon':
+      case 'kill': {
+        // Ground the entrance, phase change and collapse with a low bell.
+        const collapse = event === 'kill'
+        this.mixer.duck(-5,.025,.86)
+        this._bronze(t,collapse ? 61 : event === 'dragon' ? 87 : 110,.19,2.7,pan)
+        this._noiseBurst(t,1.74,.27,collapse ? 3500 : 240,collapse ? 90 : 1250,.05,pan)
+        this._tone(t+.026,1.36,.41,113,31,'sine',.012)
+        this._tone(t+.22,1.8,.13,55,collapse ? 26 : 81,'triangle',.13)
+        break
+      }
+      case 'windup': {
+        const length = ctx.follow ? .38 : heavy ? 1.04 : .8
+        this._noiseBurst(t,length,.17,150,2280,length*.6,pan)
+        this._tone(t,length,.13,heavy ? 39 : 54,ring ? 186 : 104,'triangle',length*.41,pan)
+        if (ctx.follow) this._noiseBurst(t,.19,.17,1470,360,.01,side*.45)
+        else this._bronze(t,ring ? 648 : heavy ? 165 : 293,.054,length,pan)
+        break
+      }
+      case 'rush': {
+        // A short push-off, then the growing pressure of the approaching body.
+        const length = ctx.follow ? .24 : .43
+        this.mixer.duck(-2,.02,length)
+        this._tone(t,length,.16,114,44,'triangle',.006,pan)
+        this._noiseBurst(t,.16,.22,980,120,.005,pan)
+        this._noiseBurst(t,length,ctx.follow ? .26 : .36,190,1790,length*.61,side*.34)
+        break
+      }
+      case 'melee': {
+        // Let a missed swing read as moving air. Contact gets its own cue.
+        const level = ctx.follow ? .8 : 1
+        this.mixer.duck(heavy ? -3.5 : -2.5,.02,heavy ? .38 : .24)
+        if (heavy) {
+          this._noiseBurst(t,.31,.36*level,2450,180,.026,pan)
+          this._tone(t+.033,.47,.2*level,132,35,'sine',.015,pan)
+          this._noiseBurst(t+.05,.41,.29*level,520,68,.02,pan)
+        } else {
+          this._noiseBurst(t,.21,.32*level,1650,370,.024,side*.65)
+          this._noiseBurst(t+.052,.25,.27*level,2150,226,.014,-side*.65)
+          this._tone(t+.02,.26,.13*level,146,57,'triangle',.017,pan)
+        }
+        break
+      }
+      // Layer below the standard damage/block transients, keeping the bright
+      // ring of a perfect parry distinct from an ordinary shield stop.
+      case 'meleeHit':
+        this.mixer.duck(-5,.06,.55)
+        this._tone(t+.032,heavy ? .52 : .34,heavy ? .21 : .15,92,32,'sine',.008)
+        this._noiseBurst(t+.046,.19,.19,870,142,.002,pan)
+        break
+      case 'meleeBlock':
+        this._bronze(t+.014,heavy ? 118 : 156,.072,.44,pan)
+        this._noiseBurst(t,.16,.21,1370,320,.003,pan)
+        break
+      case 'laser':
+        this.mixer.duck(-3,.015,.35)
+        if (ring) {
+          this._bronze(t,494,.1,.9,pan)
+          this._noiseBurst(t,.62,.21,1060,6500,.08,-pan)
+        } else if (heavy) {
+          this._noiseBurst(t,.45,.4,2500,64,.01,pan)
+          this._tone(t+.05,.52,.23,86,32,'triangle',.006,pan)
+        } else {
+          const side = pan<0 ? -.54 : .54
+          this._noiseBurst(t,.36,.27,4200,480,.015,side)
+          this._noiseBurst(t+.069,.29,.23,2900,200,.014,-side)
+        }
+        this._tone(t,.48,.29,138,42,'sine',.006,pan)
+        break
+      case 'evade':
+        this._noiseBurst(t,.38,.3,2800,194,.021,pan)
+        this._tone(t,.31,.17,174,73,'sine',.004)
+        this._tone(t+.056,.54,.064,880,1320,'sine',.014,-pan)
+        break
+      case 'hit':
+      case 'parry':
+      case 'crush': {
+        const hard = event !== 'hit', parry = event === 'parry'
+        if (hard) this.mixer.duck(parry ? -5 : -2,.012,.27)
+        this._tone(t,hard ? .41 : .18,hard ? .3 : .17,181,hard ? 34 : 61,'sine',.002,pan)
+        this._noiseBurst(t,.11,.21,4710,480,.001,pan)
+        this._bronze(t,parry ? 792 : hard ? 220 : 367,hard ? .11 : .056,parry ? 1.25 : hard ? .52 : .2,pan)
+        if (parry) this._bronze(t+.065,198,.092,1.05,-pan)
+        break
+      }
+      default: return false
+    }
+    return true
   }
 
   _playUi(event, t) {

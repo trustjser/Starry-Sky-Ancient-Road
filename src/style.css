@@ -391,3 +391,29 @@ dialog dl{gap:.4em 0;padding:.8em 0;margin:.7em 0;line-height:1.55}
 #bossTest svg{width:1.3em;height:1.3em}
 #bossTest:hover{background:#67281e}
 @media(max-aspect-ratio:1/1){#bossTest{bottom:auto;top:max(4vh,env(safe-area-inset-top));left:max(5vw,env(safe-area-inset-left));right:auto}}
+
+/* The title appears on the wide cut, leaving the two detail shots clear. */
+#hud.duelCut{pointer-events:none}
+#hud.duelCut>:not(#bossReveal){visibility:hidden}
+#hud.duelCut:before,#hud.duelCut:after{content:"";position:absolute;width:100%;height:6%;background:#030406;left:0;top:0}
+#hud.duelCut:after{top:auto;bottom:0}
+#world:has(#hud.duelCut:not([hidden]))~.actions button:not(#halt){display:none}
+#world:has(#hud.duelCut:not([hidden]))~.actions{opacity:.5}
+#bossReveal{position:absolute;left:0;width:100%;bottom:10.5%;text-align:center;line-height:1.5;text-shadow:0 2px 6px #080400,0 0 22px #03050b;background:linear-gradient(90deg,transparent 10%,#07071088,transparent 90%)}
+#bossVerse{display:flex;align-items:center;justify-content:center;gap:1em;letter-spacing:.52em;text-indent:.52em;color:#efc783;font-size:clamp(12px,1.6vmin,25px)}
+#bossVerse:before,#bossVerse:after{content:"";width:7em;height:1px;background:linear-gradient(90deg,transparent,#c79654)}
+#bossVerse:after{transform:scaleX(-1)}
+#bossTitle{display:block;font:normal clamp(26px,5.4vmin,88px) var(--brush);letter-spacing:.33em;text-indent:.33em;color:#fff1d0}
+#bossCast{font-weight:600;font-size:1.12em;text-shadow:0 1px 4px #190a05,0 0 9px #050709}
+#bossCast.counter{color:#a4ffef}
+#guardBeat{position:absolute;left:36%;width:28%;height:10px;bottom:150%;background:linear-gradient(90deg,transparent,#f5c47d88,transparent) center/100% 1px no-repeat}
+#guardBeat:before,#guardBeat:after,#guardBeat i{content:"";position:absolute;top:50%;width:7px;height:7px;transform:translate(-50%,-50%) rotate(45deg);border:1px solid #f8dc9a;background:#251d12}
+#guardBeat:before{left:calc(50% - var(--gap))}
+#guardBeat:after{left:calc(50% + var(--gap))}
+#guardBeat i{left:50%;width:10px;height:10px}
+#guardBeat.ready i{background:#fff5ce;box-shadow:0 0 12px 4px #ff971c}
+.bossName:before{content:"";display:inline-block;width:.52em;height:.52em;vertical-align:.13em;transform:rotate(45deg);border:1px solid #e6be81;box-shadow:inset 0 0 0 2px #281612;margin:0 .65em 0 .13em;background:#cd6134}
+@media(max-aspect-ratio:1/1),(max-height:520px){
+  #bossCast,#guardBeat{bottom:185%;text-align:center;padding:0}
+  #bossReveal{bottom:12%}
+}

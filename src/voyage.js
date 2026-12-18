@@ -1,4 +1,4 @@
-import { guardSentinel, summon, stepSentinel, wound } from './sentinel.js'
+import { advanceBlade, summon, stepSentinel, wound } from './sentinel.js'
 import { initHazards, stepHazards } from './hazards.js'
 import {
   DIFFICULTIES, HEAL_DURATION, NOVA_DURATION, NOVA_RADIUS, RELIC_DURATION,
@@ -16,6 +16,7 @@ export const REVEAL = 4.5
 export const X_LIMIT = 6
 export const Y_LIMIT = 2.5
 export const SHIELD_DURATION = 3
+const DASH_DURATION = 1.25
 const RAY_RADIUS = 1.07
 export const cooldown = { shot: 0.26, shield: 9, dash: 5, nova: 12, heal: 16 }
 export const stages = ['星空古路', '葬星渊', '北斗天门']
@@ -88,6 +89,7 @@ export class Voyage {
 
   cast(skill) {
     if (this.phase !== 'flight' || this.revealing || this.cd[skill] !== 0) return
+    if (this.boss && this.boss.state !== 'fight') return
     if (skill === 'shot') {
       const from = (this.serial % 2 ? -1 : 1) * 0.84
       // Lock on to the closest approaching enemy; firing in open space is allowed.
@@ -101,7 +103,7 @@ export class Voyage {
     } else if (skill === 'shield') {
       this.shield = SHIELD_DURATION
     } else if (skill === 'dash') {
-      this.dash = 1.25
+      this.dash = DASH_DURATION
     } else if (skill === 'nova') {
       this.nova = NOVA_DURATION
       if (this.boss) wound(this, 6)
@@ -112,6 +114,7 @@ export class Voyage {
         else this.destroy(o)
       }
       this.objects = this.objects.filter(o => !o.dead)
+      if (this.boss && !this.boss.melee && !this.objects.some(o => o.type==='fire' && o.vz)) this.boss.incoming = 0
     } else if (skill === 'heal') {
       this.heal = HEAL_DURATION
       this.restore(12)
@@ -288,17 +291,7 @@ export class Voyage {
         }
       } else if (o.type === 'fire') {
         if (o.vz) {
-          o.x += o.vx*dt
-          o.y += o.vy*dt
-          o.z += o.vz*dt
-          if (o.z >= 0) {
-            o.dead = true
-            if (Math.hypot(o.x-this.x,o.y-this.y)<.93) {
-              this.hurt(o.rage ? 19 : 12,o)
-              guardSentinel(this,SHIELD_DURATION)
-            }
-            else this.stats.dodges++
-          }
+          advanceBlade(this,o,dt,SHIELD_DURATION,DASH_DURATION)
           continue
         }
         o.z += (22 + this.speed * 0.42) * dt
@@ -380,7 +373,8 @@ export class Voyage {
     this.elapsed += dt
     this.stepTimers(dt)
     if (input.shot) this.cast('shot')
-    const dx = this.revealing ? 0 : input.x || 0, dy = this.revealing ? 0 : input.y || 0
+    const locked = this.revealing || (this.boss && this.boss.state !== 'fight')
+    const dx = locked ? 0 : input.x || 0, dy = locked ? 0 : input.y || 0
     this.vx = chase(this.vx, dx * 11, 13, dt)
     this.vy = chase(this.vy, dy * 8, 13, dt)
     this.x = clamp(this.x + this.vx * dt, -X_LIMIT, X_LIMIT)
@@ -390,7 +384,7 @@ export class Voyage {
       this.distance = BOSS_GATE
       this.speed = 0
       if (!this.boss) summon(this)
-      stepSentinel(this,dt)
+      stepSentinel(this,dt,SHIELD_DURATION,DASH_DURATION)
       this.updateBodies(dt)
       return
     }

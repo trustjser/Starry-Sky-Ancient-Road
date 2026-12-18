@@ -46,7 +46,7 @@
 </svg>
 <main id="app">
   <section id="world" hidden>
-    <div id="sky" hidden><img src="./art/sky.png" alt=""><img src="./art/abyss.png" alt=""><img src="./art/beidou.png" alt=""><img src="./art/moonpass.png" alt=""><img src="./art/heaven.png" alt=""></div>
+    <div id="sky" hidden><img src="./art/sky.png" alt=""><img src="./art/abyss.png" alt=""><img src="./art/beidou.png" alt=""><img src="./art/moonpass.png" alt=""><img src="./art/heaven.png" alt=""><img src="./art/eclipsed-gate.png" alt=""></div>
     <canvas id="flight" aria-label="星空古路三维飞行场景"></canvas>
     <div class="vignette"></div><div id="flash"></div>
     <button id="endPreview" hidden>返回指南　›</button>
@@ -78,10 +78,12 @@
         <div class="line"><i></i><i></i><i></i><i></i><div id="passed"></div></div>
         <div class="places"><span>函谷关</span><span id="percent"></span><span>北斗星域</span></div>
       </div>
+      <div id="bossReveal" hidden><span id="bossVerse"></span><strong id="bossTitle"></strong></div>
       <div id="sentinel" hidden>
         <div class="bossName">镇路太古战傀 <span id="bossPhase"></span><span id="bossPercent"></span></div>
         <div class="furnace"><div id="bossLag"></div><div id="bossHp"></div></div>
         <div id="bossCast"></div>
+        <div id="guardBeat" hidden><i></i></div>
       </div>
       <div id="compassBar" hidden><button id="mapOpen">七星舆图 <b id="count"></b></button><button id="navigate"></button></div>
       <div id="boons"></div>
@@ -138,7 +140,7 @@
       <dl>
         <dt>御鼎</dt><dd><kbd>W A S D</kbd> 或方向键上下左右飞行，避开异兽与红色射线。</dd>
         <dt data-exploration hidden>探索</dt><dd data-exploration hidden>W / S 前进后退，A / D 转向，↑ ↓ 升降。触屏拖动转向与前进。点七星舆图或按 M 选星，F 引航，手动移动可接管。集齐七印后在星图降临北斗。</dd>
-        <dt>战傀</dt><dd>按住剑气锁定炉心，按预警方向躲避弹幕。刀气抵身前瞬间开盾可震退战傀，趁硬直攻击造成双倍伤害。半血后战傀暴走，万剑归宗可清弹并重创炉心。</dd>
+        <dt>战傀</dt><dd>按住剑气锁定炉心。横扫上下躲，重劈左右闪，半血后留意第三刀。金光合拢时开盾可震断连招，精准冲刺可缩短冷却，两者都能触发双倍伤害。万剑归宗可清除远程刀气。</dd>
         <dt>难度</dt><dd>入道、问道、渡劫依次提高敌人密度与伤害，缩短射线预警，降低回复量。</dd>
         <dt>万剑归宗</dt><dd>Q 清除附近异兽和魔焰，冷却 12 秒。</dd>
         <dt>者字秘</dt><dd>R 立即恢复气血并持续治疗 4 秒，冷却 16 秒。</dd>

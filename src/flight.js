@@ -1,5 +1,6 @@
-import { bladeWave } from './sentinelArt.js'
-import { lockCamera, sentinelView } from './sentinelView.js'
+import { bladeWave } from './sentinelFx.js'
+import { lockCamera, sequence } from './sentinelCamera.js'
+import { sentinelView } from './sentinelView.js'
 import { createArts, createRelic } from './relics.js'
 import { createRealms } from './realms.js'
 import * as T from 'three'
@@ -159,13 +160,20 @@ export class Flight {
     this.hazards=createHazards(scene,this.optics.sky.uniforms)
     this.camera = new T.PerspectiveCamera(56,1,0.1,300)
     root.fog = new T.FogExp2(0x366584,0.0124)
-    const key = new T.DirectionalLight(0xffe0ae,1.86)
+    const key = this.key = new T.DirectionalLight(0xffe0ae,1.86)
     key.position.set(4,6,3)
+    scene.add(key.target)
+    key.shadow.mapSize.set(1024,1024)
+    Object.assign(key.shadow.camera,{left:-15,right:15,bottom:-15,top:15,near:1,far:64})
+    key.shadow.camera.updateProjectionMatrix()
+    key.shadow.normalBias=.035
+    key.shadow.bias=-.00035
     const rim = new T.DirectionalLight(0x56dfff,3.42)
     rim.position.set(-2,3,-5)
     this.rim = rim
     const fire = this.fire = new T.PointLight(0xffa122,16,7)
-    scene.add(key,rim,fire,new T.HemisphereLight(0xc8e6ff,0x917053,0.87))
+    this.fill=new T.HemisphereLight(0xc8e6ff,0x917053,0.87)
+    scene.add(key,rim,fire,this.fill)
     const runes = astrolabe()
     this.route = new T.Group()
     this.realm = new T.Group()
@@ -214,18 +222,23 @@ export class Flight {
   }
 
   effect(event) {
+    if (event.name==='meleeHit' || event.name==='meleeBlock') {
+      const blocked=event.name==='meleeBlock'
+      this.surge=Math.max(this.surge,blocked?.17:event.move===2?.47:.34)
+      return
+    }
     if(event.type==='sentinel' && ['hit','crush','parry'].includes(event.name)){
       const heavy=event.name!=='hit'
       this.shake=Math.max(this.shake,heavy?.21:.055)
       this.surge=Math.max(this.surge,heavy?.32:.045)
-      this.particles.burst({...event,z:event.z+2},0xffb741,heavy?195:46,heavy?23:12)
+      this.particles.burst({...event,z:event.z+2},0xffb741,heavy?78:16,heavy?23:12)
       return
     }
     if (['awaken','ignite','shatter','volley'].includes(event.name)) {
       const heavy = event.name !== 'volley'
       this.shake = heavy ? .24 : .12
       this.surge = heavy ? .45 : .14
-      this.particles.burst(event,event.name==='ignite'?0xff3610:0xffce65,heavy?360:60,heavy?26:10)
+      this.particles.burst(event,event.name==='ignite'?0xff3610:0xffce65,heavy?245:22,heavy?26:10)
       return
     }
     if(event.name==='shield') {
@@ -291,6 +304,17 @@ export class Flight {
     this.surge=Math.max(0,this.surge-dt*1.74)
     craft.position.set(x,y+Math.sin(t*2.8)*0.085,0)
     craft.rotation.set((sim.vy*.017-boost*.075)*(1-.85*ride),-bank*.1,-bank*(.24-.17*ride),'YXZ')
+    const melee=sim.boss?.melee
+    if(melee?.contact==='hit' || melee?.contact==='block') {
+      const age=melee.contactAge
+      const recoil=(melee.contact==='block'?.3:1)*Math.exp(-8*age)*Math.cos(15*age)
+      craft.position.z+=.52*recoil
+      if(melee.move===2)craft.rotation.x-=.38*recoil
+      else {
+        craft.rotation.z-=melee.side*.27*recoil
+        craft.rotation.y+=melee.side*.21*recoil
+      }
+    }
     rider.vessel.visible = ride<0.995
     rider.vessel.scale.setScalar(1-ride)
     rider.update(t,bank,boost)
@@ -332,8 +356,9 @@ export class Flight {
         camera.updateProjectionMatrix()
       }
     }
-    if(sim.boss){
-      lockCamera(camera,sim,shake,shaking)
+    const cue=sim.boss && sequence(sim.boss)
+    if(cue){
+      lockCamera(camera,sim,shake,shaking,cue)
       roll*=.22
     }
     camera.rotateZ(roll)
@@ -342,6 +367,24 @@ export class Flight {
     this.rim.color.setHex(sim.stage===1?0xff7540:0x56dfff)
     this.aura.material.opacity=(.55+boost*.4)*(1-ride)
     this.aura.material.color.setHex(sim.dash?0x46faff:0xffa828)
+    this.key.castShadow=!!cue && this.renderer.shadowMap.enabled && !cue.fall
+    this.fill.intensity=cue ? .44 : .87
+    if(cue){
+      this.key.target.position.set(sim.boss.x,sim.boss.y,sim.boss.z)
+      this.key.position.copy(this.key.target.position)
+      this.key.position.x-=16
+      this.key.position.y+=21
+      this.key.position.z+=12
+      this.key.color.setHex(0xe3efff)
+      this.key.intensity=(2.2+cue.blast*2.4)*(.45+.55*cue.reveal)
+      this.rim.intensity=4.6+cue.blast*3
+    }else{
+      this.key.target.position.set(0,0,0)
+      this.key.position.set(4,6,3)
+      this.key.color.setHex(0xffe0ae)
+      this.key.intensity=1.86
+      this.rim.intensity=3.42
+    }
     this.route.visible=!sim.exploring && !sim.boss
     this.realm.visible=!!sim.exploring
     if(sim.exploring){
@@ -352,12 +395,12 @@ export class Flight {
       this.scene.fog.density=.004
     }else if(sim.boss){
       this.scene.fog.color.setHex(sim.boss.rage?0x461c18:0x263541)
-      this.scene.fog.density=.009
+      this.scene.fog.density=.0064
       this.rim.color.setHex(sim.boss.rage?0xff6331:0x9ec9da)
     }else this.landscape(sim)
     this.arts(sim)
     this.hazards(sim)
-    this.sentinel(sim.boss,t,camera.aspect)
+    this.sentinel(sim.boss,camera.aspect,cue)
     this.bodies(sim)
     this.shield.update(sim,boost)
     this.rays.forEach((draw,i)=>draw(sim.rays[i]))
@@ -366,6 +409,7 @@ export class Flight {
     this.wake(sim,dt,boost)
     this.swords(sim,dt)
     this.impacts.update(dt)
-    this.optics.draw(this.scene,camera,sim,boost,shaking?this.surge:0,roll,yaw)
+    const rush=melee?.phase==='rush' ? .17*Math.sin(melee.u*Math.PI) : 0
+    this.optics.draw(this.scene,camera,sim,boost,shaking?Math.max(rush,this.surge):0,roll,yaw,cue)
   }
 }

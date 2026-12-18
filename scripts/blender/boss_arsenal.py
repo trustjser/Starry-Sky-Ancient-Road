@@ -73,19 +73,28 @@ def build_halos(root, mats):
             taper=(0.55, 0.72),
         )
 
-    # 12 slender ceremonial sundial needles & floating fractured obsidian stele crests
-    for i in range(12):
-        a = (2.0 * math.pi * i) / 12.0 + 0.13
-        ca, sa = math.cos(a), math.sin(a)
-        target_bm = bm_out_gilt if i % 3 == 0 else bm_out_stone
-        h = 0.52 if i % 2 == 0 else 0.34
-        kit.append_box(
-            target_bm,
-            (0.078, 0.085, h),
-            location=(3.42 * ca, 0.0, 3.42 * sa),
-            rotation=(0.0, -a + math.pi * 0.5, 0.0),
-            taper=(0.14, 0.35),
-        )
+    # Bridge the five broken arcs with pierced bronze suns. The radial prongs
+    # and jewel sit inside the original outer envelope so they can spin freely.
+    for i, (_, end, _) in enumerate(outer_arcs):
+        next_arc = outer_arcs[(i + 1) % len(outer_arcs)][0]
+        a = .5 * (end + next_arc + (math.tau if i == 4 else 0))
+        frame = Matrix.Translation((3.04 * math.cos(a), 0, 3.04 * math.sin(a))) @ Euler(
+            (0, math.pi * .5 - a, 0), 'XYZ'
+        ).to_matrix().to_4x4()
+        kit.append_tube_curve(bm_out_gilt, [
+            (-.42,0,.02),(-.214,-.05,.114),(0,-.072,.269),(.214,-.05,.114),
+            (.42,0,.02),(.214,-.05,-.108),(0,-.072,-.17),(-.214,-.05,-.108)
+        ], [.031,.049,.044,.049,.031,.033,.031,.033], sides=5, xform=frame, closed_loop=True)
+        kit.append_tube_curve(bm_out_stone, [(0,0,-.194), (0,0,.062),
+                              (0,0,.239), (0,0,.625)], [.01,.164,.082,.006], sides=6, xform=frame)
+        kit.append_tube_curve(bm_out_rune, [(0,-.12,-.052), (0,-.157,.066),
+                              (0,-.115,.194)], [.01,.062,.008], sides=4, xform=frame)
+    for a0, a1, _ in outer_arcs:
+        for k in range(-2, 3):
+            a = .5 * (a0 + a1) + k * .105
+            kit.append_box(bm_out_gilt, (.068, .115, .255 if k else .366),
+                           location=(3.21 * math.cos(a), 0, 3.21 * math.sin(a)),
+                           rotation=(0, math.pi * .5 - a, 0), taper=(.10,.24))
 
     kit.finish_bmesh("OuterRingBronze", bm_out_bronze, bronze, parent=halo_outer, bevel_width=0.0)
     kit.finish_bmesh("OuterRingGilt", bm_out_gilt, gilt, parent=halo_outer, bevel_width=0.0)
@@ -218,6 +227,18 @@ def _build_articulated_arm(
     ]
     kit.append_tube_curve(bm_u_bronze, hum_pts, hum_rads, sides=8, flute_amp=0.14, flute_freq=4)
 
+    # Hinged bands around the biceps with a relief spine along the viewing edge.
+    for f, r in [(.30, .275), (.66, .237), (.78, .218)]:
+        center = p_sh.lerp(p_el, f)
+        kit.append_tube_curve(bm_u_gilt, [center-v_upper*.025*s, center, center+v_upper*.024*s],
+                              [r*s, (r+.012)*s, (r-.01)*s], sides=8)
+    ridge = [p_sh.lerp(p_el, f) - u_back * (r * s)
+             for f, r in [(.24, .245), (.43, .266), (.72, .223), (.94, .17)]]
+    kit.append_blade_arc(bm_u_bronze, [p-u_out*.11*s for p in ridge],
+                         [p+u_out*.11*s for p in ridge], [.026*s,.068*s,.041*s,.009*s])
+    kit.append_tube_curve(bm_u_gilt, [p-u_back*d*s for p,d in zip(ridge,[.03,.063,.042,.008])],
+                          [.014*s,.026*s,.013*s,.003*s], sides=4)
+
     # Chiseled outer bronze bicep shield blade + gilded spine ridge
     b_in = [
         p_sh.lerp(p_el, 0.18) + u_out * (0.16 * s),
@@ -297,6 +318,11 @@ def _build_articulated_arm(
         (0.192 * s, 0.175 * s),
     ]
     kit.append_tube_curve(bm_f_bronze, fore_pts, fore_rads, sides=8, flute_amp=0.14, flute_freq=4)
+
+    for f, r in [(.24, .235), (.38, .217)]:
+        center = q_el.lerp(q_wr, f)
+        kit.append_tube_curve(bm_f_gilt, [center-v_fore*.022*s, center+v_fore*.022*s],
+                              [r*s, (r-.012)*s], sides=8)
 
     # Scalloped gilded wrist cuff rim
     kit.append_tube_curve(
@@ -439,6 +465,16 @@ def _build_articulated_arm(
     return forearm_pivot, q_palm
 
 
+def _pole_clasps(bronze, gilt, rune):
+    # Gilded knops and a lantern-shaped socket beneath each weapon head.
+    for z, span in [(-1.36,.33), (.49,.19), (1.54,.36)]:
+        kit.append_tube_curve(bronze, [(0,0,z-span), (0,0,z-.066), (0,0,z), (0,0,z+.05), (0,0,z+span)],
+                              [.044,.094,.115,.091,.043], sides=8, flute_amp=.13)
+        kit.append_tube_curve(gilt, [(0,0,z-.04), (0,0,z), (0,0,z+.03)],
+                              [.111,.123,.116], sides=8)
+    kit.append_tube_curve(rune, [(0,0,1.432),(0,0,1.46)], [.092,.10], sides=8)
+
+
 def _build_halberd(forearm_ur, q_palm_r, weapon_rot_r, bronze, gilt, core_glow, rune_glow):
     """Build grand 太古方天断戟 attached to ForearmUpperR palm with razor crescent blade & dragon-wing guard."""
     halberd = kit.make_pivot("WeaponHalberd", location=q_palm_r, rotation=weapon_rot_r, parent=forearm_ur)
@@ -447,6 +483,8 @@ def _build_halberd(forearm_ur, q_palm_r, weapon_rot_r, bronze, gilt, core_glow, 
     bm_gilt = bmesh.new()
     bm_core = bmesh.new()
     bm_rune = bmesh.new()
+
+    _pole_clasps(bm_bronze, bm_gilt, bm_rune)
 
     # Leaner, grander fluted octagonal bronze polearm shaft
     shaft_pts = [(0.0, 0.0, z) for z in (-1.74, -0.82, 0.0, 1.12, 2.08, 2.52)]
@@ -503,7 +541,7 @@ def _build_halberd(forearm_ur, q_palm_r, weapon_rot_r, bronze, gilt, core_glow, 
     # Sweeping curved Crescent Moon Halberd Blade (方天月牙戟刃) + razor-crisp molten edge
     n_arc = 12
     z_center = 2.10
-    half_h = 0.88
+    half_h = 1.10
     crescent_in, crescent_out, crescent_t = [], [], []
     molten_in, molten_out, molten_t = [], [], []
     spine_gilt_pts, spine_gilt_rads = [], []
@@ -513,7 +551,7 @@ def _build_halberd(forearm_ur, q_palm_r, weapon_rot_r, bronze, gilt, core_glow, 
         z = z_center + half_h * t + 0.04 * t
         x_in = 0.48 - 0.28 * (t * t) + 0.02 * t
         belly = max(0.0, math.cos(0.5 * math.pi * t)) ** 0.78
-        chord_w = 0.62 * belly
+        chord_w = 0.78 * belly
         x_out = x_in + chord_w + 0.012
 
         crescent_in.append((x_in, 0.0, z))
@@ -535,8 +573,22 @@ def _build_halberd(forearm_ur, q_palm_r, weapon_rot_r, bronze, gilt, core_glow, 
     kit.append_blade_arc(bm_core, molten_in, molten_out, molten_t, mid_bias=0.45)
     kit.append_tube_curve(bm_gilt, spine_gilt_pts, spine_gilt_rads, sides=6)
 
-    # Slender etched cyan rune channel inside crescent blade
-    kit.append_box(bm_rune, (0.040, 0.068, 0.30), location=(0.66, 0.0, 2.10), taper=(0.45, 0.65))
+    # A cloud-and-thunder meander on both sides of the blade.
+    for face in (-1, 1):
+        def stroke(bm, points, widths):
+            kit.append_tube_curve(bm, [(x, face*y, z) for x,y,z in points], widths, sides=5)
+        for tip in (-1, 1):
+            stroke(bm_gilt, [
+                (.48,.035,2.1), (.60,.048,2.1+tip*.19),
+                (.765,.053,2.1+tip*.235), (.795,.045,2.1+tip*.415),
+                (.623,.048,2.1+tip*.493), (.49,.038,2.1+tip*.389),
+                (.48,.031,2.1+tip*.68), (.31,.016,2.1+tip*.956)
+            ], [.024,.021,.023,.02,.019,.017,.02,.005])
+            stroke(bm_rune, [(.595,.048,2.1+tip*.288), (.653,.055,2.1+tip*.36),
+                             (.61,.048,2.1+tip*.418)], [.007,.027,.007])
+        stroke(bm_gilt, [(.712,.046,1.974),(.914,.043,2.10),(.712,.046,2.226),
+                         (.562,.044,2.1),(.712,.046,1.974)], [.022]*5)
+        stroke(bm_rune, [(.60,.048,2.1),(.712,.055,2.1),(.872,.042,2.1)], [.008,.064,.007])
 
     kit.finish_bmesh("HalberdBodyBronze", bm_bronze, bronze, parent=halberd, bevel_width=0.0)
     kit.finish_bmesh("HalberdFittingsGilt", bm_gilt, gilt, parent=halberd, bevel_width=0.0)
@@ -554,6 +606,7 @@ def _build_ge(forearm_ul, q_palm_l, weapon_rot_l, bronze, gilt, core_glow, rune_
     bm_core = bmesh.new()
     bm_rune = bmesh.new()
 
+    _pole_clasps(bm_bronze, bm_gilt, bm_rune)
     shaft_pts = [(0.0, 0.0, z) for z in (-1.66, -0.78, 0.0, 1.06, 2.00, 2.48)]
     shaft_rads = [0.046, 0.050, 0.054, 0.052, 0.058, 0.050]
     kit.append_tube_curve(bm_bronze, shaft_pts, shaft_rads, sides=8, flute_amp=0.08, flute_freq=4)
@@ -599,9 +652,9 @@ def _build_ge(forearm_ul, q_palm_l, weapon_rot_l, bronze, gilt, core_glow, rune_
     ridge_pts, ridge_rads = [], []
     for i in range(n_yuan + 1):
         u = i / n_yuan
-        x = -0.06 - 1.34 * u
-        z_top = 2.30 + 0.05 * math.sin(math.pi * u) - 0.48 * (u ** 1.85)
-        width = 0.34 * ((1.0 - u) ** 0.72) + 0.015
+        x = -0.06 - 1.69 * u
+        z_top = 2.38 + 0.14 * math.sin(math.pi * u) - 0.79 * (u ** 2.32)
+        width = 0.51 * ((1.0 - u) ** 0.72) + 0.015
         z_bot = z_top - width
 
         yuan_top.append((x, 0.0, z_top))
@@ -620,6 +673,17 @@ def _build_ge(forearm_ul, q_palm_l, weapon_rot_l, bronze, gilt, core_glow, rune_
     kit.append_blade_arc(bm_core, edge_in, edge_out, edge_t, mid_bias=0.45)
     kit.append_tube_curve(bm_gilt, ridge_pts, ridge_rads, sides=6)
 
+    for face in (-1, 1):
+        stroke = [Vector(p) + Vector((0,face*(.049-.003*i),0)) for i,p in enumerate(ridge_pts)]
+        kit.append_tube_curve(bm_gilt, stroke, [.025-.002*i for i in range(len(stroke))], sides=5)
+        kit.append_tube_curve(bm_gilt, [
+            (-.102,face*.045,1.88), (-.398,face*.051,2.175), (-.547,face*.045,2.328),
+            (-.819,face*.026,2.363), (-1.243,face*.016,2.162)
+        ], [.017,.036,.032,.022,.005], sides=5)
+        kit.append_tube_curve(bm_rune, [
+            (-.237,face*.051,2.315),(-.319,face*.05,2.343),(-.51,face*.04,2.32)
+        ], [.008,.034,.007], sides=5)
+
     # Swept vertical throat blade (胡) + hairline fracture vein
     n_hu = 6
     hu_in, hu_out, hu_t = [], [], []
@@ -627,7 +691,7 @@ def _build_ge(forearm_ul, q_palm_l, weapon_rot_l, bronze, gilt, core_glow, rune_
         u = i / n_hu
         z = 2.04 - 0.82 * u
         x_in = -0.052
-        reach = 0.36 * ((1.0 - u) ** 0.85) + 0.06 * math.sin(math.pi * u) + 0.015
+        reach = 0.47 * ((1.0 - u) ** 0.85) + 0.06 * math.sin(math.pi * u) + 0.015
         hu_in.append((x_in, 0.0, z))
         hu_out.append((x_in - reach, 0.0, z - 0.02 * u))
         hu_t.append(0.010 + 0.034 * (1.0 - 0.65 * u))
@@ -636,7 +700,7 @@ def _build_ge(forearm_ul, q_palm_l, weapon_rot_l, bronze, gilt, core_glow, rune_
     for k in range(3):
         kit.append_box(bm_gilt, (0.055, 0.10, 0.080), location=(-0.11, 0.0, 1.84 - k * 0.19), taper=(0.8, 0.8))
 
-    vein_pts = [(-0.08, 0.0, 1.86), (-0.22, 0.0, 1.70), (-0.18, 0.0, 1.52), (-0.26, 0.0, 1.34)]
+    vein_pts = [(-0.08, 0.0, 1.86), (-0.22, 0.0, 1.70), (-0.18, 0.0, 1.52), (-0.149, 0.0, 1.382)]
     kit.append_tube_curve(bm_core, vein_pts, [(0.014, 0.036), (0.017, 0.040), (0.014, 0.034), (0.009, 0.024)], sides=5)
     kit.append_box(bm_rune, (0.035, 0.072, 0.20), location=(-0.21, 0.0, 1.66), rotation=(0.0, 0.25, 0.0))
 

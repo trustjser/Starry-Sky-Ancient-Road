@@ -538,3 +538,85 @@ test('Soundscape.unlock activates music when AudioContext.resume resolves even w
     globalThis.document = prevDoc
   }
 })
+
+test('sentinel cues synthesize distinct attack, impact and counter sounds',()=>{
+  const ctx=new MockAudioContext()
+  const mixer=new AudioMixer(ctx)
+  const sfx=new SfxEngine(ctx,{get:()=>null},mixer)
+  const cues=['ascend','windup','laser','hit','crush','parry','evade','dragon','kill']
+  for(const cue of cues){
+    const before=ctx.oscillators.length
+    sfx.play(cue,{type:'sentinel',x:3})
+    assert.ok(ctx.oscillators.length>before, cue)
+    ctx.advance(1)
+  }
+  const pitches=[]
+  for(const move of [0,1,2]){
+    sfx.play('windup',{type:'sentinel',move})
+    pitches.push(ctx.oscillators.at(-1).frequency.value)
+    sfx.play('laser',{type:'sentinel',move})
+    ctx.advance(1)
+  }
+  assert.equal(new Set(pitches).size,3)
+  assert.ok(ctx.oscillators.every(o=>o.stopped>o.started && o.frequency.value>0))
+  assert.ok(mixer.duckGain.gain.events.some(e=>e.op==='linear' && e.v<.7))
+})
+
+test('sentinel rush and melee follow the blade side, with a shorter return and lower cleave', () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const sfx = new SfxEngine(ctx, { get: () => null }, mixer)
+  function strike(event, side, move, follow = false) {
+    ctx.advance(.5)
+    const start = ctx.nodes.length
+    sfx.play(event, { type: 'sentinel', side, move, follow })
+    const nodes = ctx.nodes.slice(start)
+    const tones = nodes.filter(n => n.kind === 'osc')
+    assert.ok(tones.length > 0, event)
+    assert.ok(nodes.some(n => n.kind === 'biquad'), event)
+    return {
+      pans: nodes.filter(n => n.kind === 'panner').map(n => n.pan.value),
+      low: Math.min(...tones.map(n => n.frequency.value)),
+      tail: Math.max(...tones.map(n => n.stopped - n.started)),
+    }
+  }
+  const rush = strike('rush', 1, 0)
+  const chase = strike('rush', -1, 0, true)
+  assert.ok(chase.tail < rush.tail)
+  const sweep = strike('melee', 1, 0)
+  const backhand = strike('melee', -1, 0, true)
+  assert.ok(sweep.pans[0] < 0 && sweep.pans[1] > 0)
+  assert.ok(backhand.pans[0] > 0 && backhand.pans[1] < 0)
+  const cleave = strike('melee', 1, 2)
+  assert.ok(cleave.low < sweep.low && cleave.tail > sweep.tail)
+})
+
+test('sentinel contact cues share the SFX bus, suppress duplicates and distinguish shield from injury', () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const sfx = new SfxEngine(ctx, { get: () => null }, mixer)
+  const attack = { type: 'sentinel', move: 2, x: -2 }
+  sfx.play('melee', attack)
+  sfx.play('damage')
+  const duckCount = mixer.duckGain.gain.events.length
+  const before = ctx.oscillators.length
+  sfx.play('meleeHit', attack)
+  assert.ok(ctx.oscillators.length > before)
+  assert.equal(mixer.duckGain.gain.events.length, duckCount)
+  const count = ctx.nodes.length
+  sfx.play('meleeHit', attack)
+  assert.equal(ctx.nodes.length, count)
+  const damagePeak = Math.max(...ctx.oscillators.slice(before).map(o => o.frequency.value))
+  assert.ok(mixer.duckGain.gain.events.some(e => e.op === 'linear' && e.v < .6))
+
+  ctx.advance(.7)
+  sfx.play('block')
+  const blocked = ctx.oscillators.length
+  sfx.play('meleeBlock', attack)
+  assert.ok(ctx.oscillators.slice(blocked).some(o => o.frequency.value > damagePeak))
+  for (const source of [...ctx.oscillators, ...ctx.sources]) {
+    let node = source
+    while (node && node !== mixer.sfxInput) node = node.connections[0]
+    assert.equal(node, mixer.sfxInput)
+  }
+})
