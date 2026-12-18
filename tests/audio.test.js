@@ -253,6 +253,29 @@ test('resolveSfxKey distinguishes enemies, hazards, and stage traversal without 
   assert.equal(resolveSfxKey('hover', {}), null)
 })
 
+test('resolveSfxKey maps all 14 bronze sentinel events to 18 dedicated sfx-boss-* keys', () => {
+  const s = extra => ({ type: 'sentinel', ...extra })
+  assert.equal(resolveSfxKey('summon', s()), 'sfx-boss-summon')
+  assert.equal(resolveSfxKey('awaken', s()), 'sfx-boss-awaken')
+  assert.equal(resolveSfxKey('ignite', s()), 'sfx-boss-ignite')
+  assert.equal(resolveSfxKey('shatter', s()), 'sfx-boss-shatter')
+  assert.equal(resolveSfxKey('windup', s({ move: 0 })), 'sfx-boss-wind-sweep')
+  assert.equal(resolveSfxKey('windup', s({ move: 1 })), 'sfx-boss-wind-ring')
+  assert.equal(resolveSfxKey('windup', s({ move: 2 })), 'sfx-boss-wind-cleave')
+  assert.equal(resolveSfxKey('rush', s()), 'sfx-boss-rush')
+  assert.equal(resolveSfxKey('melee', s({ move: 0 })), 'sfx-boss-melee-sweep')
+  assert.equal(resolveSfxKey('melee', s({ move: 2 })), 'sfx-boss-melee-cleave')
+  assert.equal(resolveSfxKey('volley', s({ move: 0 })), 'sfx-boss-volley-slash')
+  assert.equal(resolveSfxKey('volley', s({ move: 1 })), 'sfx-boss-volley-ring')
+  assert.equal(resolveSfxKey('volley', s({ move: 2 })), 'sfx-boss-volley-slash')
+  assert.equal(resolveSfxKey('hit', s()), 'sfx-boss-hit')
+  assert.equal(resolveSfxKey('crush', s()), 'sfx-boss-crush')
+  assert.equal(resolveSfxKey('parry', s()), 'sfx-boss-parry')
+  assert.equal(resolveSfxKey('evade', s()), 'sfx-boss-evade')
+  assert.equal(resolveSfxKey('meleeHit', s()), 'sfx-boss-melee-hit')
+  assert.equal(resolveSfxKey('meleeBlock', s()), 'sfx-boss-melee-block')
+})
+
 test('SfxEngine applies stereo panning, orb pentatonic ladder with timeout reset, cooldowns, ducking, and fallback synth', async () => {
   const ctx = new MockAudioContext()
   const mixer = new AudioMixer(ctx)
@@ -625,84 +648,76 @@ test('Soundscape.unlock activates music when AudioContext.resume resolves even w
   }
 })
 
-test('sentinel cues synthesize distinct attack, impact and counter sounds',()=>{
-  const ctx=new MockAudioContext()
-  const mixer=new AudioMixer(ctx)
-  const sfx=new SfxEngine(ctx,{get:()=>null},mixer)
-  const cues=['ascend','windup','laser','hit','crush','parry','evade','dragon','kill']
-  for(const cue of cues){
-    const before=ctx.oscillators.length
-    sfx.play(cue,{type:'sentinel',x:3})
-    assert.ok(ctx.oscillators.length>before, cue)
-    ctx.advance(1)
-  }
-  const pitches=[]
-  for(const move of [0,1,2]){
-    sfx.play('windup',{type:'sentinel',move})
-    pitches.push(ctx.oscillators.at(-1).frequency.value)
-    sfx.play('laser',{type:'sentinel',move})
-    ctx.advance(1)
-  }
-  assert.equal(new Set(pitches).size,3)
-  assert.ok(ctx.oscillators.every(o=>o.stopped>o.started && o.frequency.value>0))
-  assert.ok(mixer.duckGain.gain.events.some(e=>e.op==='linear' && e.v<.7))
-})
-
-test('sentinel rush and melee follow the blade side, with a shorter return and lower cleave', () => {
+test('SfxEngine plays baked boss samples with pan sweeps, follow-up rate boost, volley pitch differentiation, and ducking', async () => {
   const ctx = new MockAudioContext()
   const mixer = new AudioMixer(ctx)
-  const sfx = new SfxEngine(ctx, { get: () => null }, mixer)
-  function strike(event, side, move, follow = false) {
-    ctx.advance(.5)
-    const start = ctx.nodes.length
-    sfx.play(event, { type: 'sentinel', side, move, follow })
-    const nodes = ctx.nodes.slice(start)
-    const tones = nodes.filter(n => n.kind === 'osc')
-    assert.ok(tones.length > 0, event)
-    assert.ok(nodes.some(n => n.kind === 'biquad'), event)
-    return {
-      pans: nodes.filter(n => n.kind === 'panner').map(n => n.pan.value),
-      low: Math.min(...tones.map(n => n.frequency.value)),
-      tail: Math.max(...tones.map(n => n.stopped - n.started)),
-    }
-  }
-  const rush = strike('rush', 1, 0)
-  const chase = strike('rush', -1, 0, true)
-  assert.ok(chase.tail < rush.tail)
-  const sweep = strike('melee', 1, 0)
-  const backhand = strike('melee', -1, 0, true)
-  assert.ok(sweep.pans[0] < 0 && sweep.pans[1] > 0)
-  assert.ok(backhand.pans[0] > 0 && backhand.pans[1] < 0)
-  const cleave = strike('melee', 1, 2)
-  assert.ok(cleave.low < sweep.low && cleave.tail > sweep.tail)
-})
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  const fakeDoc = { getElementById: () => ({ textContent: JSON.stringify(bundle) }) }
+  const assets = new AssetBank(ctx, { document: fakeDoc })
+  await assets.preload()
+  const sfx = new SfxEngine(ctx, assets, mixer)
 
-test('sentinel contact cues share the SFX bus, suppress duplicates and distinguish shield from injury', () => {
-  const ctx = new MockAudioContext()
-  const mixer = new AudioMixer(ctx)
-  const sfx = new SfxEngine(ctx, { get: () => null }, mixer)
-  const attack = { type: 'sentinel', move: 2, x: -2 }
-  sfx.play('melee', attack)
+  // Melee sweep pans across stereo according to ctx.side (side = 1: left -> right)
+  sfx.play('melee', { type: 'sentinel', move: 0, side: 1, x: 0 })
+  assert.equal(ctx.sources.at(-1).buffer.tag, 'sfx-boss-melee-sweep.m4a')
+  const sweepPan = ctx.nodes.findLast(n => n.kind === 'panner').pan
+  assert.ok(sweepPan.events[0].v < 0 && sweepPan.events.at(-1).v > 0)
+
+  ctx.advance(0.5)
+  // Follow-up windup plays faster than opener
+  sfx.play('windup', { type: 'sentinel', move: 0, follow: false })
+  const normalRate = ctx.sources.at(-1).playbackRate.value
+  ctx.advance(0.5)
+  sfx.play('windup', { type: 'sentinel', move: 0, follow: true })
+  const followRate = ctx.sources.at(-1).playbackRate.value
+  assert.ok(followRate > normalRate, `expected follow-up rate ${followRate} > ${normalRate}`)
+
+  // Volley cleave plays heavier/lower than volley sweep
+  ctx.advance(0.5)
+  sfx.play('volley', { type: 'sentinel', move: 0 })
+  const sweepVolleyRate = ctx.sources.at(-1).playbackRate.value
+  ctx.advance(0.5)
+  sfx.play('volley', { type: 'sentinel', move: 2 })
+  const cleaveVolleyRate = ctx.sources.at(-1).playbackRate.value
+  assert.ok(cleaveVolleyRate < sweepVolleyRate)
+
+  // Parry triggers deep non-stacking ducking
+  ctx.advance(0.5)
+  sfx.play('parry', { type: 'sentinel', x: 2 })
+  assert.equal(ctx.sources.at(-1).buffer.tag, 'sfx-boss-parry.m4a')
+  assert.ok(mixer.duckGain.gain.events.some(e => e.op === 'linear' && e.v < 0.6))
+
+  // Contact cues suppress rapid duplicates and share SFX bus
+  ctx.advance(0.6)
   sfx.play('damage')
-  const duckCount = mixer.duckGain.gain.events.length
-  const before = ctx.oscillators.length
-  sfx.play('meleeHit', attack)
-  assert.ok(ctx.oscillators.length > before)
-  assert.equal(mixer.duckGain.gain.events.length, duckCount)
-  const count = ctx.nodes.length
-  sfx.play('meleeHit', attack)
-  assert.equal(ctx.nodes.length, count)
-  const damagePeak = Math.max(...ctx.oscillators.slice(before).map(o => o.frequency.value))
-  assert.ok(mixer.duckGain.gain.events.some(e => e.op === 'linear' && e.v < .6))
+  const duckBefore = mixer.duckGain.gain.events.length
+  const srcBefore = ctx.sources.length
+  sfx.play('meleeHit', { type: 'sentinel', move: 2, x: -2 })
+  assert.equal(ctx.sources.length, srcBefore + 1)
+  assert.equal(ctx.sources.at(-1).buffer.tag, 'sfx-boss-melee-hit.m4a')
+  assert.equal(mixer.duckGain.gain.events.length, duckBefore)
+  sfx.play('meleeHit', { type: 'sentinel', move: 2, x: -2 })
+  assert.equal(ctx.sources.length, srcBefore + 1)
 
-  ctx.advance(.7)
-  sfx.play('block')
-  const blocked = ctx.oscillators.length
-  sfx.play('meleeBlock', attack)
-  assert.ok(ctx.oscillators.slice(blocked).some(o => o.frequency.value > damagePeak))
+  sfx.dispose()
+})
+
+test('SfxEngine falls back to bronze sentinel synthesis when boss buffers are not yet decoded', () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const sfx = new SfxEngine(ctx, { get: () => null }, mixer)
+  const cues = ['summon', 'awaken', 'windup', 'rush', 'melee', 'volley', 'hit', 'crush', 'parry', 'evade', 'ignite', 'shatter', 'meleeHit', 'meleeBlock']
+  for (const cue of cues) {
+    const before = ctx.oscillators.length
+    sfx.play(cue, { type: 'sentinel', x: 3, move: 0, side: 1 })
+    assert.ok(ctx.oscillators.length > before, `expected fallback synth oscillators for ${cue}`)
+    ctx.advance(1)
+  }
+  assert.ok(ctx.oscillators.every(o => o.stopped > o.started && o.frequency.value > 0))
   for (const source of [...ctx.oscillators, ...ctx.sources]) {
     let node = source
     while (node && node !== mixer.sfxInput) node = node.connections[0]
     assert.equal(node, mixer.sfxInput)
   }
+  sfx.dispose()
 })
