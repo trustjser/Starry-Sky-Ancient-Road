@@ -108,10 +108,11 @@ def render_studio_previews(scene, render_dir):
 
     lights = []
     specs = [
-        ("KeyWarm", "AREA", (5.2, -7.2, 5.6), (420.0, (1.0, 0.86, 0.66)), 4.8),
-        ("FillCool", "AREA", (-6.0, -5.8, 2.2), (240.0, (0.48, 0.78, 1.0)), 5.2),
-        ("RimCyan", "AREA", (-4.8, 5.4, 4.4), (460.0, (0.26, 0.90, 1.0)), 4.8),
-        ("CoreFill", "POINT", (0.0, -2.5, 0.95), (85.0, (1.0, 0.54, 0.16)), 0.5),
+        ("KeyWarm", "AREA", (5.4, -7.4, 5.8), (540.0, (1.0, 0.88, 0.68)), 4.6),
+        ("FillCool", "AREA", (-6.2, -6.0, 2.4), (310.0, (0.50, 0.80, 1.0)), 5.2),
+        ("RimCyan", "AREA", (-4.8, 5.6, 4.6), (560.0, (0.28, 0.92, 1.0)), 4.8),
+        ("TopEdgeRim", "AREA", (3.8, 4.8, 6.2), (340.0, (1.0, 0.78, 0.48)), 4.0),
+        ("CoreFill", "POINT", (0.0, -2.4, 0.95), (120.0, (1.0, 0.56, 0.18)), 0.45),
     ]
     target = bpy.data.objects.get("TorsoCore")
     for lname, ltype, loc, (energy, color), lsize in specs:
@@ -120,13 +121,16 @@ def render_studio_previews(scene, render_dir):
         ldata.color = color
         if ltype == "AREA":
             ldata.size = lsize
+        else:
+            ldata.shadow_soft_size = lsize
         lobj = bpy.data.objects.new(lname, ldata)
         lobj.location = Vector(loc)
         scene.collection.objects.link(lobj)
-        track = lobj.constraints.new(type="TRACK_TO")
-        track.target = target
-        track.track_axis = "TRACK_NEGATIVE_Z"
-        track.up_axis = "UP_Y"
+        if ltype != "POINT":
+            track = lobj.constraints.new(type="TRACK_TO")
+            track.target = target
+            track.track_axis = "TRACK_NEGATIVE_Z"
+            track.up_axis = "UP_Y"
         lights.append(lobj)
 
     cam_data = bpy.data.cameras.new("StudioCam")
