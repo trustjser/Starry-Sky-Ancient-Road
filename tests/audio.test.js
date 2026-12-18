@@ -1,21 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MockAudioContext } from './helpers/mock-audio.js'
-import { AUDIO_MANIFEST, AssetBank, decodeBase64, readOfflineBundle } from '../src/audio/assets.js'
+import { AUDIO_MANIFEST, BOSS_ASSET_KEYS, AssetBank, decodeBase64, readOfflineBundle } from '../src/audio/assets.js'
 import { AudioMixer } from '../src/audio/mixer.js'
 import { MusicDirector, resolveTrack } from '../src/audio/music.js'
 import { SfxEngine, resolveSfxKey } from '../src/audio/sfx.js'
 import { AmbienceEngine } from '../src/audio/ambience.js'
 import { Soundscape } from '../src/audio.js'
 
-test('AUDIO_MANIFEST declares exact 9 BGM and 24 SFX entries with unique keys and files', () => {
-  assert.equal(AUDIO_MANIFEST.length, 33)
+test('AUDIO_MANIFEST declares exact 11 BGM and 42 SFX entries with unique keys and files', () => {
+  assert.equal(AUDIO_MANIFEST.length, 53)
   const bgm = AUDIO_MANIFEST.filter(a => a.kind === 'bgm')
   const sfx = AUDIO_MANIFEST.filter(a => a.kind === 'sfx')
-  assert.equal(bgm.length, 9)
-  assert.equal(sfx.length, 24)
-  assert.equal(new Set(AUDIO_MANIFEST.map(a => a.key)).size, 33)
-  assert.equal(new Set(AUDIO_MANIFEST.map(a => a.file)).size, 33)
+  assert.equal(bgm.length, 11)
+  assert.equal(sfx.length, 42)
+  assert.equal(new Set(AUDIO_MANIFEST.map(a => a.key)).size, 53)
+  assert.equal(new Set(AUDIO_MANIFEST.map(a => a.file)).size, 53)
+  assert.equal(BOSS_ASSET_KEYS.length, 20)
+  for (const key of BOSS_ASSET_KEYS) {
+    assert.ok(AUDIO_MANIFEST.some(a => a.key === key), `missing boss manifest key: ${key}`)
+  }
   for (const item of AUDIO_MANIFEST) {
     assert.ok(item.file.endsWith('.m4a'), item.file)
     assert.ok(item.priority === 'high' || item.priority === 'low', item.key)
@@ -32,7 +36,7 @@ test('AssetBank decodes offline JSON bundle with priority ordering and isolates 
       return id === 'offline-audio' ? { textContent: JSON.stringify(bundle) } : null
     },
   }
-  assert.equal(Object.keys(readOfflineBundle(fakeDoc)).length, 33)
+  assert.equal(Object.keys(readOfflineBundle(fakeDoc)).length, 53)
   assert.equal(new TextDecoder().decode(new Uint8Array(decodeBase64(bundle['bgm-menu.m4a']))), 'bgm-menu.m4a')
 
   const ctx = new MockAudioContext({ failDecode: new Set(['sfx-loss.m4a']) })
@@ -43,7 +47,7 @@ test('AssetBank decodes offline JSON bundle with priority ordering and isolates 
   assert.ok(bank.get('bgm-menu'))
   assert.equal(bank.get('bgm-menu').tag, 'bgm-menu.m4a')
   assert.equal(bank.get('sfx-loss'), null)
-  assert.equal(readyKeys.length, 32)
+  assert.equal(readyKeys.length, 52)
   const highCount = AUDIO_MANIFEST.filter(a => a.priority === 'high').length
   const firstHighBatch = readyKeys.slice(0, highCount)
   for (const key of firstHighBatch) {
@@ -62,7 +66,7 @@ test('AssetBank falls back to fetch when offline bundle is absent', async () => 
   const ctx = new MockAudioContext()
   const bank = new AssetBank(ctx, { document: null, fetch: fakeFetch })
   await bank.preload()
-  assert.equal(fetched.length, 33)
+  assert.equal(fetched.length, 53)
   assert.ok(fetched.includes('./audio/bgm-road.m4a'))
   assert.equal(bank.get('bgm-road').tag, 'bgm-road.m4a')
 })
@@ -481,7 +485,7 @@ test('AssetBank invokes globalThis.fetch with global receiver (avoiding browser 
     const ctx = new MockAudioContext()
     const bank = new AssetBank(ctx, { document: null })
     await bank.preload()
-    assert.equal(requested.length, 33)
+    assert.equal(requested.length, 53)
     assert.equal(bank.get('bgm-menu')?.tag, 'bgm-menu.m4a')
     assert.equal(bank.get('sfx-shot')?.tag, 'sfx-shot.m4a')
   } finally {
@@ -506,6 +510,27 @@ test('AssetBank.ensure prioritizes a low-priority track immediately without doub
 
   await bank.preload()
   assert.equal(requested.filter(u => u.endsWith('bgm-dragon.m4a')).length, 1)
+})
+
+test('AssetBank.ensureMany decodes all boss assets in parallel without duplicate fetches', async () => {
+  const requested = []
+  const fakeFetch = async url => {
+    requested.push(url)
+    const name = url.split('/').pop()
+    return { ok: true, async arrayBuffer() { return new TextEncoder().encode(name).buffer } }
+  }
+  const ctx = new MockAudioContext()
+  const bank = new AssetBank(ctx, { document: null, fetch: fakeFetch })
+  const ready = []
+  await bank.ensureMany(BOSS_ASSET_KEYS, key => ready.push(key))
+  assert.equal(ready.length, 20)
+  assert.equal(bank.get('bgm-boss')?.tag, 'bgm-boss.m4a')
+  assert.equal(bank.get('bgm-boss-rage')?.tag, 'bgm-boss-rage.m4a')
+  assert.equal(bank.get('sfx-boss-parry')?.tag, 'sfx-boss-parry.m4a')
+  assert.equal(requested.length, 20)
+
+  await bank.preload()
+  assert.equal(requested.length, 53)
 })
 
 test('Soundscape.unlock activates music when AudioContext.resume resolves even without onstatechange', async () => {
