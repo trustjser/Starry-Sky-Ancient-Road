@@ -10,6 +10,9 @@ const GAP = {
   orb: 0.055,
   block: 0.10,
   damage: 0.20,
+  meleeHit: 0.18,
+  meleeBlock: 0.14,
+  crush: 0.07,
 }
 
 const GAIN = {
@@ -37,6 +40,25 @@ const GAIN = {
   'sfx-land': 1.0,
   'sfx-dawn': 0.92,
   'sfx-loss': 0.92,
+  // Boss Sentinel SFX (18 samples)
+  'sfx-boss-summon': 1.05,
+  'sfx-boss-awaken': 0.96,
+  'sfx-boss-ignite': 1.06,
+  'sfx-boss-shatter': 1.08,
+  'sfx-boss-wind-sweep': 0.86,
+  'sfx-boss-wind-ring': 0.88,
+  'sfx-boss-wind-cleave': 0.92,
+  'sfx-boss-rush': 0.94,
+  'sfx-boss-melee-sweep': 0.96,
+  'sfx-boss-melee-cleave': 1.02,
+  'sfx-boss-volley-slash': 0.94,
+  'sfx-boss-volley-ring': 0.96,
+  'sfx-boss-hit': 0.78,
+  'sfx-boss-crush': 0.98,
+  'sfx-boss-parry': 1.08,
+  'sfx-boss-evade': 0.94,
+  'sfx-boss-melee-hit': 0.92,
+  'sfx-boss-melee-block': 0.88,
 }
 
 const DUCK = {
@@ -58,12 +80,49 @@ const DUCK = {
   'sfx-land': [-4.0, 0.10, 0.75],
   'sfx-dawn': [-2.0, 0.05, 0.50],
   'sfx-loss': [-3.0, 0.06, 0.60],
+  // Boss Sentinel ducking
+  'sfx-boss-summon': [-5.5, 0.12, 0.85],
+  'sfx-boss-awaken': [-3.5, 0.05, 0.45],
+  'sfx-boss-ignite': [-6.0, 0.14, 0.85],
+  'sfx-boss-shatter': [-6.0, 0.16, 0.95],
+  'sfx-boss-rush': [-2.2, 0.02, 0.34],
+  'sfx-boss-melee-sweep': [-2.8, 0.02, 0.28],
+  'sfx-boss-melee-cleave': [-4.0, 0.03, 0.42],
+  'sfx-boss-volley-slash': [-3.0, 0.02, 0.34],
+  'sfx-boss-volley-ring': [-3.2, 0.03, 0.40],
+  'sfx-boss-crush': [-2.8, 0.02, 0.30],
+  'sfx-boss-parry': [-5.5, 0.06, 0.52],
+  'sfx-boss-evade': [-2.5, 0.02, 0.28],
+  'sfx-boss-melee-hit': [-5.0, 0.06, 0.55],
+  'sfx-boss-melee-block': [-2.2, 0.02, 0.28],
 }
 
 const ORB_LADDER = [0, 2, 5, 7, 9, 12]
 const MAX_POLYPHONY = 24
 
 export function resolveSfxKey(event, ctx = {}) {
+  if (ctx.type === 'sentinel') {
+    switch (event) {
+      case 'summon': return 'sfx-boss-summon'
+      case 'awaken': return 'sfx-boss-awaken'
+      case 'ignite': return 'sfx-boss-ignite'
+      case 'shatter': return 'sfx-boss-shatter'
+      case 'windup':
+        return ctx.move === 1 ? 'sfx-boss-wind-ring' : ctx.move === 2 ? 'sfx-boss-wind-cleave' : 'sfx-boss-wind-sweep'
+      case 'rush': return 'sfx-boss-rush'
+      case 'melee':
+        return ctx.move === 2 ? 'sfx-boss-melee-cleave' : 'sfx-boss-melee-sweep'
+      case 'volley':
+        return ctx.move === 1 ? 'sfx-boss-volley-ring' : 'sfx-boss-volley-slash'
+      case 'hit': return 'sfx-boss-hit'
+      case 'crush': return 'sfx-boss-crush'
+      case 'parry': return 'sfx-boss-parry'
+      case 'evade': return 'sfx-boss-evade'
+      case 'meleeHit': return 'sfx-boss-melee-hit'
+      case 'meleeBlock': return 'sfx-boss-melee-block'
+      default: return null
+    }
+  }
   switch (event) {
     case 'hover':
     case 'click':
@@ -118,17 +177,50 @@ export class SfxEngine {
       return
     }
 
-    if (ctx.type === 'sentinel' && this._sentinel(event,ctx,now)) return
-
     const key = resolveSfxKey(event, ctx)
     if (!key) return
 
     const duck = DUCK[key]
     if (duck) this.mixer.duck(duck[0], duck[1], duck[2])
 
-    let pan = typeof ctx.x === 'number' ? clamp(ctx.x / 6, -0.75, 0.75) : 0
+    const isSentinel = ctx.type === 'sentinel'
+    let pan = typeof ctx.x === 'number'
+      ? clamp(ctx.x / (isSentinel ? 8 : 6), isSentinel ? -0.6 : -0.75, isSentinel ? 0.6 : 0.75)
+      : 0
+    let panSweep = null
     let rate = 1
-    if (event === 'shot') {
+    let gainScale = 1
+
+    if (isSentinel) {
+      const side = ctx.side < 0 ? -1 : 1
+      if (event === 'windup') {
+        if (ctx.follow) {
+          rate = 1.24
+          pan = clamp(-side * 0.42, -0.65, 0.65)
+          gainScale = 0.88
+        }
+      } else if (event === 'rush') {
+        rate = ctx.follow ? 1.24 : 1.0
+        pan = clamp(-side * 0.34, -0.65, 0.65)
+        gainScale = ctx.follow ? 0.86 : 1.0
+      } else if (event === 'melee') {
+        if (ctx.move !== 2) {
+          panSweep = { from: -side * 0.65, to: side * 0.65, dur: 0.34 }
+        }
+        if (ctx.follow) {
+          rate = 1.12
+          gainScale = 0.86
+        }
+      } else if (event === 'volley') {
+        if (ctx.move === 2) rate = 0.84
+        else if (ctx.move === 0) rate = 1.04
+        if (ctx.follow) rate *= 1.08
+      } else if (event === 'hit') {
+        rate = 0.94 + Math.random() * 0.14
+      } else if (event === 'crush') {
+        rate = 0.96 + Math.random() * 0.08
+      }
+    } else if (event === 'shot') {
       this.shotParity *= -1
       pan = clamp(pan + this.shotParity * 0.14, -0.75, 0.75)
       rate = 0.96 + Math.random() * 0.08
@@ -149,21 +241,28 @@ export class SfxEngine {
       src.buffer = buffer
       src.playbackRate.setValueAtTime(rate, now)
       const gain = this.ctx.createGain()
-      gain.gain.setValueAtTime(GAIN[key] ?? 0.9, now)
+      gain.gain.setValueAtTime((GAIN[key] ?? 0.9) * gainScale, now)
       src.connect(gain)
-      this._route(gain, pan)
+      this._route(gain, pan, panSweep, now)
       this.activeCount++
       src.onended = () => { this.activeCount = Math.max(0, this.activeCount - 1) }
       src.start(now)
+    } else if (isSentinel) {
+      this._sentinelFallback(event, ctx, now, pan)
     } else {
       this._fallbackSynth(event, now, pan, rate)
     }
   }
 
-  _route(node, pan) {
-    if (pan && this.ctx.createStereoPanner) {
+  _route(node, pan, panSweep = null, now = this.ctx.currentTime) {
+    if (panSweep && this.ctx.createStereoPanner) {
       const p = this.ctx.createStereoPanner()
-      p.pan.setValueAtTime(pan, this.ctx.currentTime)
+      p.pan.setValueAtTime(clamp(panSweep.from, -1, 1), now)
+      p.pan.linearRampToValueAtTime(clamp(panSweep.to, -1, 1), now + panSweep.dur)
+      node.connect(p).connect(this.mixer.sfxInput)
+    } else if (pan && this.ctx.createStereoPanner) {
+      const p = this.ctx.createStereoPanner()
+      p.pan.setValueAtTime(pan, now)
       node.connect(p).connect(this.mixer.sfxInput)
     } else {
       node.connect(this.mixer.sfxInput)
@@ -213,101 +312,77 @@ export class SfxEngine {
     }
   }
 
-  _sentinel(event,ctx,t) {
-    const pan = clamp((ctx.x || 0)/8,-.6,.6)
+  _sentinelFallback(event, ctx, t, pan) {
     const ring = ctx.move === 1, heavy = ctx.move === 2
-    // side is the direction of travel. Start the sound at the other end.
     const side = ctx.side < 0 ? 1 : -1
     switch (event) {
-      case 'ascend':
-      case 'dragon':
-      case 'kill': {
-        // Ground the entrance, phase change and collapse with a low bell.
-        const collapse = event === 'kill'
-        this.mixer.duck(-5,.025,.86)
-        this._bronze(t,collapse ? 61 : event === 'dragon' ? 87 : 110,.19,2.7,pan)
-        this._noiseBurst(t,1.74,.27,collapse ? 3500 : 240,collapse ? 90 : 1250,.05,pan)
-        this._tone(t+.026,1.36,.41,113,31,'sine',.012)
-        this._tone(t+.22,1.8,.13,55,collapse ? 26 : 81,'triangle',.13)
+      case 'summon':
+      case 'awaken':
+      case 'ignite':
+      case 'shatter': {
+        const collapse = event === 'shatter'
+        const base = collapse ? 61 : event === 'ignite' ? 87 : event === 'awaken' ? 146 : 110
+        this._bronze(t, base, .19, event === 'awaken' ? 1.1 : 2.2, pan)
+        this._noiseBurst(t, event === 'awaken' ? .55 : 1.5, .25, collapse ? 3500 : 240, collapse ? 90 : 1250, .04, pan)
+        this._tone(t + .02, 1.1, .36, 113, 31, 'sine', .01)
         break
       }
       case 'windup': {
-        const length = ctx.follow ? .38 : heavy ? 1.04 : .8
-        this._noiseBurst(t,length,.17,150,2280,length*.6,pan)
-        this._tone(t,length,.13,heavy ? 39 : 54,ring ? 186 : 104,'triangle',length*.41,pan)
-        if (ctx.follow) this._noiseBurst(t,.19,.17,1470,360,.01,side*.45)
-        else this._bronze(t,ring ? 648 : heavy ? 165 : 293,.054,length,pan)
+        const length = ctx.follow ? .38 : heavy ? 1.0 : .78
+        this._noiseBurst(t, length, .16, 150, 2280, length * .6, pan)
+        this._tone(t, length, .12, heavy ? 39 : 54, ring ? 186 : 104, 'triangle', length * .4, pan)
+        this._bronze(t, ring ? 587 : heavy ? 146 : 293, .054, length, pan)
         break
       }
       case 'rush': {
-        // A short push-off, then the growing pressure of the approaching body.
         const length = ctx.follow ? .24 : .43
-        this.mixer.duck(-2,.02,length)
-        this._tone(t,length,.16,114,44,'triangle',.006,pan)
-        this._noiseBurst(t,.16,.22,980,120,.005,pan)
-        this._noiseBurst(t,length,ctx.follow ? .26 : .36,190,1790,length*.61,side*.34)
+        this._tone(t, length, .16, 114, 44, 'triangle', .006, pan)
+        this._noiseBurst(t, length, .30, 190, 1790, length * .6, side * .34)
         break
       }
       case 'melee': {
-        // Let a missed swing read as moving air. Contact gets its own cue.
-        const level = ctx.follow ? .8 : 1
-        this.mixer.duck(heavy ? -3.5 : -2.5,.02,heavy ? .38 : .24)
         if (heavy) {
-          this._noiseBurst(t,.31,.36*level,2450,180,.026,pan)
-          this._tone(t+.033,.47,.2*level,132,35,'sine',.015,pan)
-          this._noiseBurst(t+.05,.41,.29*level,520,68,.02,pan)
+          this._noiseBurst(t, .34, .34, 2450, 180, .02, pan)
+          this._tone(t + .03, .45, .20, 132, 35, 'sine', .015, pan)
         } else {
-          this._noiseBurst(t,.21,.32*level,1650,370,.024,side*.65)
-          this._noiseBurst(t+.052,.25,.27*level,2150,226,.014,-side*.65)
-          this._tone(t+.02,.26,.13*level,146,57,'triangle',.017,pan)
+          this._noiseBurst(t, .22, .30, 1650, 370, .02, side * .65)
+          this._noiseBurst(t + .05, .24, .26, 2150, 226, .014, -side * .65)
+          this._tone(t + .02, .25, .13, 146, 57, 'triangle', .015, pan)
         }
         break
       }
-      // Layer below the standard damage/block transients, keeping the bright
-      // ring of a perfect parry distinct from an ordinary shield stop.
       case 'meleeHit':
-        this.mixer.duck(-5,.06,.55)
-        this._tone(t+.032,heavy ? .52 : .34,heavy ? .21 : .15,92,32,'sine',.008)
-        this._noiseBurst(t+.046,.19,.19,870,142,.002,pan)
+        this._tone(t + .02, heavy ? .50 : .34, .20, 92, 32, 'sine', .008, pan)
+        this._noiseBurst(t + .03, .19, .19, 870, 142, .002, pan)
         break
       case 'meleeBlock':
-        this._bronze(t+.014,heavy ? 118 : 156,.072,.44,pan)
-        this._noiseBurst(t,.16,.21,1370,320,.003,pan)
+        this._bronze(t + .01, heavy ? 118 : 156, .072, .42, pan)
+        this._noiseBurst(t, .16, .20, 1370, 320, .003, pan)
         break
-      case 'laser':
-        this.mixer.duck(-3,.015,.35)
+      case 'volley':
         if (ring) {
-          this._bronze(t,494,.1,.9,pan)
-          this._noiseBurst(t,.62,.21,1060,6500,.08,-pan)
-        } else if (heavy) {
-          this._noiseBurst(t,.45,.4,2500,64,.01,pan)
-          this._tone(t+.05,.52,.23,86,32,'triangle',.006,pan)
+          this._bronze(t, 494, .10, .85, pan)
+          this._noiseBurst(t, .58, .20, 1060, 6200, .06, -pan)
         } else {
-          const side = pan<0 ? -.54 : .54
-          this._noiseBurst(t,.36,.27,4200,480,.015,side)
-          this._noiseBurst(t+.069,.29,.23,2900,200,.014,-side)
+          this._noiseBurst(t, .38, .30, heavy ? 2500 : 4200, heavy ? 64 : 420, .012, pan)
         }
-        this._tone(t,.48,.29,138,42,'sine',.006,pan)
+        this._tone(t, .44, .26, 138, 42, 'sine', .006, pan)
         break
       case 'evade':
-        this._noiseBurst(t,.38,.3,2800,194,.021,pan)
-        this._tone(t,.31,.17,174,73,'sine',.004)
-        this._tone(t+.056,.54,.064,880,1320,'sine',.014,-pan)
+        this._noiseBurst(t, .36, .28, 2800, 194, .02, pan)
+        this._tone(t, .30, .16, 174, 73, 'sine', .004, pan)
+        this._tone(t + .05, .50, .068, 880, 1175, 'sine', .014, -pan)
         break
       case 'hit':
       case 'parry':
       case 'crush': {
         const hard = event !== 'hit', parry = event === 'parry'
-        if (hard) this.mixer.duck(parry ? -5 : -2,.012,.27)
-        this._tone(t,hard ? .41 : .18,hard ? .3 : .17,181,hard ? 34 : 61,'sine',.002,pan)
-        this._noiseBurst(t,.11,.21,4710,480,.001,pan)
-        this._bronze(t,parry ? 792 : hard ? 220 : 367,hard ? .11 : .056,parry ? 1.25 : hard ? .52 : .2,pan)
-        if (parry) this._bronze(t+.065,198,.092,1.05,-pan)
+        this._tone(t, hard ? .40 : .18, hard ? .28 : .16, 181, hard ? 34 : 61, 'sine', .002, pan)
+        this._noiseBurst(t, .11, .20, 4710, 480, .001, pan)
+        this._bronze(t, parry ? 784 : hard ? 220 : 392, hard ? .11 : .056, parry ? 1.2 : hard ? .50 : .20, pan)
         break
       }
-      default: return false
     }
-    return true
   }
 
   _playUi(event, t) {

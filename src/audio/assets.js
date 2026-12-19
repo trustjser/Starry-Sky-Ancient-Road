@@ -1,16 +1,18 @@
 export const AUDIO_MANIFEST = Object.freeze([
-  // BGM (9 tracks)
+  // BGM (11 tracks)
   { key: 'bgm-menu', file: 'bgm-menu.m4a', kind: 'bgm', priority: 'high' },
   { key: 'bgm-intro', file: 'bgm-intro.m4a', kind: 'bgm', priority: 'high' },
   { key: 'bgm-road', file: 'bgm-road.m4a', kind: 'bgm', priority: 'high' },
   { key: 'bgm-abyss', file: 'bgm-abyss.m4a', kind: 'bgm', priority: 'low' },
   { key: 'bgm-gate', file: 'bgm-gate.m4a', kind: 'bgm', priority: 'low' },
+  { key: 'bgm-boss', file: 'bgm-boss.m4a', kind: 'bgm', priority: 'low' },
+  { key: 'bgm-boss-rage', file: 'bgm-boss-rage.m4a', kind: 'bgm', priority: 'low' },
   { key: 'bgm-dragon', file: 'bgm-dragon.m4a', kind: 'bgm', priority: 'low' },
   { key: 'bgm-arrival', file: 'bgm-arrival.m4a', kind: 'bgm', priority: 'low' },
   { key: 'bgm-summit', file: 'bgm-summit.m4a', kind: 'bgm', priority: 'low' },
   { key: 'bgm-loss', file: 'bgm-loss.m4a', kind: 'bgm', priority: 'low' },
 
-  // SFX (24 samples)
+  // SFX (42 samples: 24 general + 18 boss)
   { key: 'sfx-shot', file: 'sfx-shot.m4a', kind: 'sfx', priority: 'high' },
   { key: 'sfx-hit-wyvern', file: 'sfx-hit-wyvern.m4a', kind: 'sfx', priority: 'high' },
   { key: 'sfx-hit-eye', file: 'sfx-hit-eye.m4a', kind: 'sfx', priority: 'high' },
@@ -35,9 +37,32 @@ export const AUDIO_MANIFEST = Object.freeze([
   { key: 'sfx-land', file: 'sfx-land.m4a', kind: 'sfx', priority: 'low' },
   { key: 'sfx-dawn', file: 'sfx-dawn.m4a', kind: 'sfx', priority: 'low' },
   { key: 'sfx-loss', file: 'sfx-loss.m4a', kind: 'sfx', priority: 'low' },
+
+  // Boss Sentinel SFX (18 samples)
+  { key: 'sfx-boss-summon', file: 'sfx-boss-summon.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-awaken', file: 'sfx-boss-awaken.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-ignite', file: 'sfx-boss-ignite.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-shatter', file: 'sfx-boss-shatter.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-wind-sweep', file: 'sfx-boss-wind-sweep.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-wind-ring', file: 'sfx-boss-wind-ring.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-wind-cleave', file: 'sfx-boss-wind-cleave.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-rush', file: 'sfx-boss-rush.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-melee-sweep', file: 'sfx-boss-melee-sweep.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-melee-cleave', file: 'sfx-boss-melee-cleave.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-volley-slash', file: 'sfx-boss-volley-slash.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-volley-ring', file: 'sfx-boss-volley-ring.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-hit', file: 'sfx-boss-hit.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-crush', file: 'sfx-boss-crush.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-parry', file: 'sfx-boss-parry.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-evade', file: 'sfx-boss-evade.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-melee-hit', file: 'sfx-boss-melee-hit.m4a', kind: 'sfx', priority: 'low' },
+  { key: 'sfx-boss-melee-block', file: 'sfx-boss-melee-block.m4a', kind: 'sfx', priority: 'low' },
 ].map(entry => Object.freeze(entry)))
 
 export const AUDIO_FILES = Object.freeze(AUDIO_MANIFEST.map(a => a.file))
+export const BOSS_ASSET_KEYS = Object.freeze(
+  AUDIO_MANIFEST.filter(a => a.key.startsWith('bgm-boss') || a.key.startsWith('sfx-boss-')).map(a => a.key)
+)
 
 export function decodeBase64(b64) {
   const clean = b64.includes(',') ? b64.slice(b64.indexOf(',') + 1) : b64
@@ -143,6 +168,11 @@ export class AssetBank {
     const entry = AUDIO_MANIFEST.find(a => a.key === key)
     if (!entry) return Promise.resolve()
     return this._decodeOne(entry, onReady)
+  }
+
+  ensureMany(keys, onReady) {
+    if (this.disposed || !keys?.length) return Promise.resolve()
+    return Promise.all(keys.map(key => this.ensure(key, onReady))).then(() => {})
   }
 
   preload(onReady) {

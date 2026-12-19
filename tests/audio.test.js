@@ -1,21 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MockAudioContext } from './helpers/mock-audio.js'
-import { AUDIO_MANIFEST, AssetBank, decodeBase64, readOfflineBundle } from '../src/audio/assets.js'
+import { AUDIO_MANIFEST, BOSS_ASSET_KEYS, AssetBank, decodeBase64, readOfflineBundle } from '../src/audio/assets.js'
 import { AudioMixer } from '../src/audio/mixer.js'
 import { MusicDirector, resolveTrack } from '../src/audio/music.js'
 import { SfxEngine, resolveSfxKey } from '../src/audio/sfx.js'
 import { AmbienceEngine } from '../src/audio/ambience.js'
 import { Soundscape } from '../src/audio.js'
 
-test('AUDIO_MANIFEST declares exact 9 BGM and 24 SFX entries with unique keys and files', () => {
-  assert.equal(AUDIO_MANIFEST.length, 33)
+test('AUDIO_MANIFEST declares exact 11 BGM and 42 SFX entries with unique keys and files', () => {
+  assert.equal(AUDIO_MANIFEST.length, 53)
   const bgm = AUDIO_MANIFEST.filter(a => a.kind === 'bgm')
   const sfx = AUDIO_MANIFEST.filter(a => a.kind === 'sfx')
-  assert.equal(bgm.length, 9)
-  assert.equal(sfx.length, 24)
-  assert.equal(new Set(AUDIO_MANIFEST.map(a => a.key)).size, 33)
-  assert.equal(new Set(AUDIO_MANIFEST.map(a => a.file)).size, 33)
+  assert.equal(bgm.length, 11)
+  assert.equal(sfx.length, 42)
+  assert.equal(new Set(AUDIO_MANIFEST.map(a => a.key)).size, 53)
+  assert.equal(new Set(AUDIO_MANIFEST.map(a => a.file)).size, 53)
+  assert.equal(BOSS_ASSET_KEYS.length, 20)
+  for (const key of BOSS_ASSET_KEYS) {
+    assert.ok(AUDIO_MANIFEST.some(a => a.key === key), `missing boss manifest key: ${key}`)
+  }
   for (const item of AUDIO_MANIFEST) {
     assert.ok(item.file.endsWith('.m4a'), item.file)
     assert.ok(item.priority === 'high' || item.priority === 'low', item.key)
@@ -32,7 +36,7 @@ test('AssetBank decodes offline JSON bundle with priority ordering and isolates 
       return id === 'offline-audio' ? { textContent: JSON.stringify(bundle) } : null
     },
   }
-  assert.equal(Object.keys(readOfflineBundle(fakeDoc)).length, 33)
+  assert.equal(Object.keys(readOfflineBundle(fakeDoc)).length, 53)
   assert.equal(new TextDecoder().decode(new Uint8Array(decodeBase64(bundle['bgm-menu.m4a']))), 'bgm-menu.m4a')
 
   const ctx = new MockAudioContext({ failDecode: new Set(['sfx-loss.m4a']) })
@@ -43,7 +47,7 @@ test('AssetBank decodes offline JSON bundle with priority ordering and isolates 
   assert.ok(bank.get('bgm-menu'))
   assert.equal(bank.get('bgm-menu').tag, 'bgm-menu.m4a')
   assert.equal(bank.get('sfx-loss'), null)
-  assert.equal(readyKeys.length, 32)
+  assert.equal(readyKeys.length, 52)
   const highCount = AUDIO_MANIFEST.filter(a => a.priority === 'high').length
   const firstHighBatch = readyKeys.slice(0, highCount)
   for (const key of firstHighBatch) {
@@ -62,7 +66,7 @@ test('AssetBank falls back to fetch when offline bundle is absent', async () => 
   const ctx = new MockAudioContext()
   const bank = new AssetBank(ctx, { document: null, fetch: fakeFetch })
   await bank.preload()
-  assert.equal(fetched.length, 33)
+  assert.equal(fetched.length, 53)
   assert.ok(fetched.includes('./audio/bgm-road.m4a'))
   assert.equal(bank.get('bgm-road').tag, 'bgm-road.m4a')
 })
@@ -110,6 +114,67 @@ test('resolveTrack maps all 9 BGM tracks and arrival handoff accurately', () => 
   assert.deepEqual(resolveTrack({ phase: 'win', arrival: 4.0 }), { key: 'bgm-arrival', loop: false, offset: 4.0 })
   assert.deepEqual(resolveTrack({ phase: 'win', arrival: 11.7 }), { key: 'bgm-summit', loop: true })
   assert.deepEqual(resolveTrack({ phase: 'loss' }), { key: 'bgm-loss', loop: true })
+})
+
+test('resolveTrack handles boss phase 1, phase 2 rage, fall silence, and priority over stage music', () => {
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'rise', rage: false } }),
+    { key: 'bgm-boss', loop: true }
+  )
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'fight', rage: false } }),
+    { key: 'bgm-boss', loop: true }
+  )
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'ignite', rage: true } }),
+    { key: 'bgm-boss-rage', loop: true }
+  )
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'fight', rage: true } }),
+    { key: 'bgm-boss-rage', loop: true }
+  )
+  assert.deepEqual(
+    resolveTrack({ phase: 'flight', stage: 2, boss: { state: 'fall', rage: true } }),
+    { key: null, loop: false }
+  )
+  // Loss/win still override boss state
+  assert.deepEqual(
+    resolveTrack({ phase: 'loss', stage: 2, boss: { state: 'fight', rage: true } }),
+    { key: 'bgm-loss', loop: true }
+  )
+})
+
+test('MusicDirector transitions smoothly across bgm-gate -> bgm-boss -> bgm-boss-rage -> fall silence -> bgm-gate', async () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  const fakeDoc = { getElementById: () => ({ textContent: JSON.stringify(bundle) }) }
+  const assets = new AssetBank(ctx, { document: fakeDoc })
+  await assets.preload()
+
+  const music = new MusicDirector(ctx, assets, mixer)
+  music.sync({ phase: 'flight', stage: 2, boss: null, paused: false })
+  assert.equal(music.currentKey, 'bgm-gate')
+
+  music.sync({ phase: 'flight', stage: 2, boss: { state: 'rise', rage: false }, paused: false })
+  assert.equal(music.currentKey, 'bgm-boss')
+  assert.equal(music.active?.src.buffer.tag, 'bgm-boss.m4a')
+
+  music.sync({ phase: 'flight', stage: 2, boss: { state: 'ignite', rage: true }, paused: false })
+  assert.equal(music.currentKey, 'bgm-boss-rage')
+  assert.equal(music.active?.src.buffer.tag, 'bgm-boss-rage.m4a')
+
+  const rageSrc = music.active.src
+  music.sync({ phase: 'flight', stage: 2, boss: { state: 'fall', rage: true }, paused: false })
+  assert.equal(music.currentKey, null)
+  assert.equal(music.active, null)
+  assert.ok(rageSrc.stopped > ctx.currentTime, 'expected bgm-boss-rage to fade out on boss fall')
+
+  music.sync({ phase: 'flight', stage: 2, boss: null, paused: false })
+  assert.equal(music.currentKey, 'bgm-gate')
+  assert.equal(music.active?.src.buffer.tag, 'bgm-gate.m4a')
+
+  music.dispose()
 })
 
 test('MusicDirector syncs intro/arrival offsets, handles skipArrival/replayArrival, and preserves playback on pause', async () => {
@@ -186,6 +251,29 @@ test('resolveSfxKey distinguishes enemies, hazards, and stage traversal without 
   assert.equal(resolveSfxKey('stage', { stage: 1 }), 'sfx-stage')
   assert.equal(resolveSfxKey('dragon', {}), 'sfx-dragon')
   assert.equal(resolveSfxKey('hover', {}), null)
+})
+
+test('resolveSfxKey maps all 14 bronze sentinel events to 18 dedicated sfx-boss-* keys', () => {
+  const s = extra => ({ type: 'sentinel', ...extra })
+  assert.equal(resolveSfxKey('summon', s()), 'sfx-boss-summon')
+  assert.equal(resolveSfxKey('awaken', s()), 'sfx-boss-awaken')
+  assert.equal(resolveSfxKey('ignite', s()), 'sfx-boss-ignite')
+  assert.equal(resolveSfxKey('shatter', s()), 'sfx-boss-shatter')
+  assert.equal(resolveSfxKey('windup', s({ move: 0 })), 'sfx-boss-wind-sweep')
+  assert.equal(resolveSfxKey('windup', s({ move: 1 })), 'sfx-boss-wind-ring')
+  assert.equal(resolveSfxKey('windup', s({ move: 2 })), 'sfx-boss-wind-cleave')
+  assert.equal(resolveSfxKey('rush', s()), 'sfx-boss-rush')
+  assert.equal(resolveSfxKey('melee', s({ move: 0 })), 'sfx-boss-melee-sweep')
+  assert.equal(resolveSfxKey('melee', s({ move: 2 })), 'sfx-boss-melee-cleave')
+  assert.equal(resolveSfxKey('volley', s({ move: 0 })), 'sfx-boss-volley-slash')
+  assert.equal(resolveSfxKey('volley', s({ move: 1 })), 'sfx-boss-volley-ring')
+  assert.equal(resolveSfxKey('volley', s({ move: 2 })), 'sfx-boss-volley-slash')
+  assert.equal(resolveSfxKey('hit', s()), 'sfx-boss-hit')
+  assert.equal(resolveSfxKey('crush', s()), 'sfx-boss-crush')
+  assert.equal(resolveSfxKey('parry', s()), 'sfx-boss-parry')
+  assert.equal(resolveSfxKey('evade', s()), 'sfx-boss-evade')
+  assert.equal(resolveSfxKey('meleeHit', s()), 'sfx-boss-melee-hit')
+  assert.equal(resolveSfxKey('meleeBlock', s()), 'sfx-boss-melee-block')
 })
 
 test('SfxEngine applies stereo panning, orb pentatonic ladder with timeout reset, cooldowns, ducking, and fallback synth', async () => {
@@ -481,7 +569,7 @@ test('AssetBank invokes globalThis.fetch with global receiver (avoiding browser 
     const ctx = new MockAudioContext()
     const bank = new AssetBank(ctx, { document: null })
     await bank.preload()
-    assert.equal(requested.length, 33)
+    assert.equal(requested.length, 53)
     assert.equal(bank.get('bgm-menu')?.tag, 'bgm-menu.m4a')
     assert.equal(bank.get('sfx-shot')?.tag, 'sfx-shot.m4a')
   } finally {
@@ -506,6 +594,27 @@ test('AssetBank.ensure prioritizes a low-priority track immediately without doub
 
   await bank.preload()
   assert.equal(requested.filter(u => u.endsWith('bgm-dragon.m4a')).length, 1)
+})
+
+test('AssetBank.ensureMany decodes all boss assets in parallel without duplicate fetches', async () => {
+  const requested = []
+  const fakeFetch = async url => {
+    requested.push(url)
+    const name = url.split('/').pop()
+    return { ok: true, async arrayBuffer() { return new TextEncoder().encode(name).buffer } }
+  }
+  const ctx = new MockAudioContext()
+  const bank = new AssetBank(ctx, { document: null, fetch: fakeFetch })
+  const ready = []
+  await bank.ensureMany(BOSS_ASSET_KEYS, key => ready.push(key))
+  assert.equal(ready.length, 20)
+  assert.equal(bank.get('bgm-boss')?.tag, 'bgm-boss.m4a')
+  assert.equal(bank.get('bgm-boss-rage')?.tag, 'bgm-boss-rage.m4a')
+  assert.equal(bank.get('sfx-boss-parry')?.tag, 'sfx-boss-parry.m4a')
+  assert.equal(requested.length, 20)
+
+  await bank.preload()
+  assert.equal(requested.length, 53)
 })
 
 test('Soundscape.unlock activates music when AudioContext.resume resolves even without onstatechange', async () => {
@@ -539,84 +648,168 @@ test('Soundscape.unlock activates music when AudioContext.resume resolves even w
   }
 })
 
-test('sentinel cues synthesize distinct attack, impact and counter sounds',()=>{
-  const ctx=new MockAudioContext()
-  const mixer=new AudioMixer(ctx)
-  const sfx=new SfxEngine(ctx,{get:()=>null},mixer)
-  const cues=['ascend','windup','laser','hit','crush','parry','evade','dragon','kill']
-  for(const cue of cues){
-    const before=ctx.oscillators.length
-    sfx.play(cue,{type:'sentinel',x:3})
-    assert.ok(ctx.oscillators.length>before, cue)
-    ctx.advance(1)
-  }
-  const pitches=[]
-  for(const move of [0,1,2]){
-    sfx.play('windup',{type:'sentinel',move})
-    pitches.push(ctx.oscillators.at(-1).frequency.value)
-    sfx.play('laser',{type:'sentinel',move})
-    ctx.advance(1)
-  }
-  assert.equal(new Set(pitches).size,3)
-  assert.ok(ctx.oscillators.every(o=>o.stopped>o.started && o.frequency.value>0))
-  assert.ok(mixer.duckGain.gain.events.some(e=>e.op==='linear' && e.v<.7))
-})
-
-test('sentinel rush and melee follow the blade side, with a shorter return and lower cleave', () => {
+test('SfxEngine plays baked boss samples with pan sweeps, follow-up rate boost, volley pitch differentiation, and ducking', async () => {
   const ctx = new MockAudioContext()
   const mixer = new AudioMixer(ctx)
-  const sfx = new SfxEngine(ctx, { get: () => null }, mixer)
-  function strike(event, side, move, follow = false) {
-    ctx.advance(.5)
-    const start = ctx.nodes.length
-    sfx.play(event, { type: 'sentinel', side, move, follow })
-    const nodes = ctx.nodes.slice(start)
-    const tones = nodes.filter(n => n.kind === 'osc')
-    assert.ok(tones.length > 0, event)
-    assert.ok(nodes.some(n => n.kind === 'biquad'), event)
-    return {
-      pans: nodes.filter(n => n.kind === 'panner').map(n => n.pan.value),
-      low: Math.min(...tones.map(n => n.frequency.value)),
-      tail: Math.max(...tones.map(n => n.stopped - n.started)),
-    }
-  }
-  const rush = strike('rush', 1, 0)
-  const chase = strike('rush', -1, 0, true)
-  assert.ok(chase.tail < rush.tail)
-  const sweep = strike('melee', 1, 0)
-  const backhand = strike('melee', -1, 0, true)
-  assert.ok(sweep.pans[0] < 0 && sweep.pans[1] > 0)
-  assert.ok(backhand.pans[0] > 0 && backhand.pans[1] < 0)
-  const cleave = strike('melee', 1, 2)
-  assert.ok(cleave.low < sweep.low && cleave.tail > sweep.tail)
-})
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  const fakeDoc = { getElementById: () => ({ textContent: JSON.stringify(bundle) }) }
+  const assets = new AssetBank(ctx, { document: fakeDoc })
+  await assets.preload()
+  const sfx = new SfxEngine(ctx, assets, mixer)
 
-test('sentinel contact cues share the SFX bus, suppress duplicates and distinguish shield from injury', () => {
-  const ctx = new MockAudioContext()
-  const mixer = new AudioMixer(ctx)
-  const sfx = new SfxEngine(ctx, { get: () => null }, mixer)
-  const attack = { type: 'sentinel', move: 2, x: -2 }
-  sfx.play('melee', attack)
+  // Melee sweep pans across stereo according to ctx.side (side = 1: left -> right)
+  sfx.play('melee', { type: 'sentinel', move: 0, side: 1, x: 0 })
+  assert.equal(ctx.sources.at(-1).buffer.tag, 'sfx-boss-melee-sweep.m4a')
+  const sweepPan = ctx.nodes.findLast(n => n.kind === 'panner').pan
+  assert.ok(sweepPan.events[0].v < 0 && sweepPan.events.at(-1).v > 0)
+
+  ctx.advance(0.5)
+  // Follow-up windup plays faster than opener
+  sfx.play('windup', { type: 'sentinel', move: 0, follow: false })
+  const normalRate = ctx.sources.at(-1).playbackRate.value
+  ctx.advance(0.5)
+  sfx.play('windup', { type: 'sentinel', move: 0, follow: true })
+  const followRate = ctx.sources.at(-1).playbackRate.value
+  assert.ok(followRate > normalRate, `expected follow-up rate ${followRate} > ${normalRate}`)
+
+  // Volley cleave plays heavier/lower than volley sweep
+  ctx.advance(0.5)
+  sfx.play('volley', { type: 'sentinel', move: 0 })
+  const sweepVolleyRate = ctx.sources.at(-1).playbackRate.value
+  ctx.advance(0.5)
+  sfx.play('volley', { type: 'sentinel', move: 2 })
+  const cleaveVolleyRate = ctx.sources.at(-1).playbackRate.value
+  assert.ok(cleaveVolleyRate < sweepVolleyRate)
+
+  // Parry triggers deep non-stacking ducking
+  ctx.advance(0.5)
+  sfx.play('parry', { type: 'sentinel', x: 2 })
+  assert.equal(ctx.sources.at(-1).buffer.tag, 'sfx-boss-parry.m4a')
+  assert.ok(mixer.duckGain.gain.events.some(e => e.op === 'linear' && e.v < 0.6))
+
+  // Contact cues suppress rapid duplicates and share SFX bus
+  ctx.advance(0.6)
   sfx.play('damage')
-  const duckCount = mixer.duckGain.gain.events.length
-  const before = ctx.oscillators.length
-  sfx.play('meleeHit', attack)
-  assert.ok(ctx.oscillators.length > before)
-  assert.equal(mixer.duckGain.gain.events.length, duckCount)
-  const count = ctx.nodes.length
-  sfx.play('meleeHit', attack)
-  assert.equal(ctx.nodes.length, count)
-  const damagePeak = Math.max(...ctx.oscillators.slice(before).map(o => o.frequency.value))
-  assert.ok(mixer.duckGain.gain.events.some(e => e.op === 'linear' && e.v < .6))
+  const duckBefore = mixer.duckGain.gain.events.length
+  const srcBefore = ctx.sources.length
+  sfx.play('meleeHit', { type: 'sentinel', move: 2, x: -2 })
+  assert.equal(ctx.sources.length, srcBefore + 1)
+  assert.equal(ctx.sources.at(-1).buffer.tag, 'sfx-boss-melee-hit.m4a')
+  assert.equal(mixer.duckGain.gain.events.length, duckBefore)
+  sfx.play('meleeHit', { type: 'sentinel', move: 2, x: -2 })
+  assert.equal(ctx.sources.length, srcBefore + 1)
 
-  ctx.advance(.7)
-  sfx.play('block')
-  const blocked = ctx.oscillators.length
-  sfx.play('meleeBlock', attack)
-  assert.ok(ctx.oscillators.slice(blocked).some(o => o.frequency.value > damagePeak))
+  sfx.dispose()
+})
+
+test('SfxEngine falls back to bronze sentinel synthesis when boss buffers are not yet decoded', () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const sfx = new SfxEngine(ctx, { get: () => null }, mixer)
+  const cues = ['summon', 'awaken', 'windup', 'rush', 'melee', 'volley', 'hit', 'crush', 'parry', 'evade', 'ignite', 'shatter', 'meleeHit', 'meleeBlock']
+  for (const cue of cues) {
+    const before = ctx.oscillators.length
+    sfx.play(cue, { type: 'sentinel', x: 3, move: 0, side: 1 })
+    assert.ok(ctx.oscillators.length > before, `expected fallback synth oscillators for ${cue}`)
+    ctx.advance(1)
+  }
+  assert.ok(ctx.oscillators.every(o => o.stopped > o.started && o.frequency.value > 0))
   for (const source of [...ctx.oscillators, ...ctx.sources]) {
     let node = source
     while (node && node !== mixer.sfxInput) node = node.connections[0]
     assert.equal(node, mixer.sfxInput)
+  }
+  sfx.dispose()
+})
+
+test('AmbienceEngine modulates bronze boss furnace drone by rage, proximity, stagger vacuum, and silences on fall', () => {
+  const ctx = new MockAudioContext()
+  const mixer = new AudioMixer(ctx)
+  const amb = new AmbienceEngine(ctx, mixer)
+  const baseNodes = ctx.nodes.length
+
+  // Phase 1 distant boss
+  amb.sync({
+    phase: 'flight', speed: 0, hp: 100, dash: 0, shield: 0, dragon: 0,
+    paused: false, hidden: false,
+    boss: { state: 'fight', rage: false, charge: 0, z: -22, stagger: 0, perfect: 0 },
+  })
+  const p1Gain = amb.bossGain.gain.value
+  const p1Cutoff = amb.bossFilter.frequency.value
+  assert.ok(p1Gain > 0.05, `expected active boss furnace gain, got ${p1Gain}`)
+  // Arena idle wind is subdued compared to normal flight
+  assert.ok(amb.windGain.gain.value < 0.04)
+
+  // Phase 2 rage + close melee proximity swells gain & opens filter
+  ctx.advance(0.05)
+  amb.sync({
+    phase: 'flight', speed: 0, hp: 100, dash: 0, shield: 0, dragon: 0,
+    paused: false, hidden: false,
+    boss: { state: 'fight', rage: true, charge: 0.9, z: -6, stagger: 0, perfect: 0 },
+  })
+  assert.ok(amb.bossGain.gain.value > p1Gain)
+  assert.ok(amb.bossFilter.frequency.value > p1Cutoff + 50)
+  assert.ok(amb.bossNoiseGain.gain.value > 0.06)
+
+  // Stagger creates dramatic acoustic vacuum
+  ctx.advance(0.05)
+  amb.sync({
+    phase: 'flight', speed: 0, hp: 100, dash: 0, shield: 0, dragon: 0,
+    paused: false, hidden: false,
+    boss: { state: 'fight', rage: true, charge: 0, z: -15, stagger: 1.5, perfect: 0 },
+  })
+  assert.ok(amb.bossGain.gain.value < p1Gain * 0.5)
+
+  // Fall silences furnace completely, with zero per-frame node allocations
+  ctx.advance(0.05)
+  amb.sync({
+    phase: 'flight', speed: 0, hp: 100, dash: 0, shield: 0, dragon: 0,
+    paused: false, hidden: false,
+    boss: { state: 'fall', rage: true, charge: 0, z: -22, stagger: 0, perfect: 0 },
+  })
+  assert.equal(amb.bossGain.gain.value, 0)
+  assert.equal(amb.bossNoiseGain.gain.value, 0)
+  assert.equal(ctx.nodes.length, baseNodes, 'expected zero per-frame allocations in AmbienceEngine.sync')
+
+  amb.dispose()
+  mixer.dispose()
+})
+
+test('Soundscape triggers eager boss asset decoding and counter-window focus filter', async () => {
+  const prevAudio = globalThis.AudioContext
+  const prevDoc = globalThis.document
+  const bundle = Object.fromEntries(AUDIO_MANIFEST.map(a => [a.file, Buffer.from(a.file).toString('base64')]))
+  globalThis.AudioContext = MockAudioContext
+  globalThis.document = { getElementById: id => id === 'offline-audio' ? { textContent: JSON.stringify(bundle) } : null }
+
+  try {
+    const sound = new Soundscape()
+    sound.unlock()
+    let ensuredKeys = null
+    const origEnsureMany = sound.assets.ensureMany.bind(sound.assets)
+    sound.assets.ensureMany = (keys, cb) => {
+      ensuredKeys = keys
+      return origEnsureMany(keys, cb)
+    }
+
+    sound.sync({
+      phase: 'flight', stage: 2, hp: 85, paused: false, hidden: false,
+      boss: { state: 'fight', rage: false, stagger: 1.2, perfect: 0, charge: 0, z: -18 },
+    })
+    assert.deepEqual(ensuredKeys, BOSS_ASSET_KEYS)
+    assert.equal(sound.mixer.musicFilter.frequency.value, 2600)
+
+    // Low HP (< 35) overrides counter focus with darker 1800 Hz filter
+    sound.sync({ hp: 20 })
+    assert.equal(sound.mixer.musicFilter.frequency.value, 1800)
+
+    // Clearing stagger and restoring HP returns to 20000 Hz
+    sound.sync({ hp: 85, boss: { state: 'fight', rage: false, stagger: 0, perfect: 0, charge: 0, z: -22 } })
+    assert.equal(sound.mixer.musicFilter.frequency.value, 20000)
+
+    sound.dispose()
+  } finally {
+    globalThis.AudioContext = prevAudio
+    globalThis.document = prevDoc
   }
 })

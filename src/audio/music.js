@@ -11,6 +11,11 @@ export function resolveTrack(state = {}) {
     return { key: 'bgm-intro', loop: false, offset: Math.max(0, state.t || 0) }
   }
   if (phase === 'flight') {
+    if (state.boss) {
+      if (state.boss.state === 'fall') return { key: null, loop: false }
+      if (state.boss.state === 'ignite' || state.boss.rage) return { key: 'bgm-boss-rage', loop: true }
+      return { key: 'bgm-boss', loop: true }
+    }
     const stage = state.stage || 0
     return { key: stage === 0 ? 'bgm-road' : stage === 1 ? 'bgm-abyss' : 'bgm-gate', loop: true }
   }
@@ -24,8 +29,12 @@ export function resolveTrack(state = {}) {
 }
 
 function fadeTime(fromKey, toKey) {
+  if (toKey === null) return 0.85
+  if (fromKey === null) return 0.60
   if (toKey === 'bgm-dragon') return 0.35
   if (fromKey === 'bgm-dragon') return 1.0
+  if (fromKey === 'bgm-boss' && toKey === 'bgm-boss-rage') return 0.45
+  if (toKey === 'bgm-boss') return 0.65
   if (fromKey === 'bgm-intro' && toKey === 'bgm-road') return 0.35
   if (fromKey === 'bgm-arrival' && toKey === 'bgm-summit') return 1.2
   if (['bgm-road', 'bgm-abyss', 'bgm-gate'].includes(fromKey) && ['bgm-road', 'bgm-abyss', 'bgm-gate'].includes(toKey)) {
@@ -122,9 +131,11 @@ export class MusicDirector {
     gain.connect(this.mixer.musicInput)
     const freqs = key === 'bgm-summit' || key === 'bgm-arrival'
       ? [146.83, 220.0, 293.66]
-      : key === 'bgm-abyss'
-        ? [73.42, 110.0, 155.56]
-        : [73.42, 146.83, 220.0]
+      : key === 'bgm-boss' || key === 'bgm-boss-rage'
+        ? [73.42, 110.0, 155.56, 220.0]
+        : key === 'bgm-abyss'
+          ? [73.42, 110.0, 155.56]
+          : [73.42, 146.83, 220.0]
     const oscs = freqs.map((f, i) => {
       const osc = this.ctx.createOscillator()
       osc.type = i === 0 ? 'triangle' : 'sine'
@@ -139,6 +150,11 @@ export class MusicDirector {
 
   _switchTo(target, fade) {
     this.currentKey = target.key
+    if (!target.key) {
+      this._stopFallback(fade)
+      this._stopActive(fade)
+      return
+    }
     const buffer = this.assets.get(target.key)
     if (!buffer) {
       this._stopActive(fade)
