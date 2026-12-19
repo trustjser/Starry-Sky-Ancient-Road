@@ -417,3 +417,165 @@ dialog dl{gap:.4em 0;padding:.8em 0;margin:.7em 0;line-height:1.55}
   #bossCast,#guardBeat{bottom:185%;text-align:center;padding:0}
   #bossReveal{bottom:12%}
 }
+
+/* Skill feedback & Honor-of-Kings-style mobile radial casting wheel */
+.disc{transition:transform .08s ease-out,box-shadow .16s ease-out,filter .16s ease-out}
+.disc:after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid #ffe09a;opacity:0;pointer-events:none}
+#skills button.pressed .disc{transform:scale(.9);filter:brightness(1.16);box-shadow:inset 0 0 14px #f7c572,0 0 18px #ffcb6e}
+#skills button.cast-pulse .disc:after{animation:skillRipple .3s ease-out}
+#skills button.ready-flash .disc{animation:skillReady .48s ease-out}
+#skills button.denied .disc{animation:skillDenied .28s ease-in-out}
+#skills button[data-skill=shot].holding .disc{animation:shotHold .78s ease-in-out infinite}
+@keyframes skillRipple{
+  from{opacity:.9;transform:scale(.92)}
+  to{opacity:0;transform:scale(1.42)}
+}
+@keyframes skillReady{
+  0%{box-shadow:inset 0 0 0 3px #071516d4,0 0 0 2px #fff2c2,0 0 22px 4px #ffd275}
+  100%{box-shadow:inset 0 0 0 3px #071516d4,inset 0 0 0 4px #eac78369,0 0 0 2px #06171bd4,0 0 0 3px #bb9659,0 2px 16px #051113c9}
+}
+@keyframes skillDenied{
+  0%,100%{transform:translateX(0)}
+  25%{transform:translateX(-4px);filter:brightness(.72)}
+  65%{transform:translateX(4px);filter:brightness(.78)}
+}
+@keyframes shotHold{
+  0%,100%{box-shadow:inset 0 0 12px #f0b15a,0 0 0 2px #ffd88d,0 0 18px #ffae42b8}
+  50%{box-shadow:inset 0 0 18px #ffe4a3,0 0 0 4px #ffe5a6,0 0 28px #ffc55ae0}
+}
+
+@media (pointer:coarse),(max-aspect-ratio:1),(max-height:550px){
+  #hud{
+    --u:clamp(.78px,0.245vh,1.12px);
+    --wheel-right:max(14px,calc(env(safe-area-inset-right,0px) + 12px));
+    --wheel-bottom:max(14px,calc(env(safe-area-inset-bottom,0px) + 12px));
+  }
+  #skills{
+    position:absolute;
+    right:var(--wheel-right);
+    bottom:var(--wheel-bottom);
+    display:block;
+    width:calc(230 * var(--u));
+    height:calc(174 * var(--u));
+    gap:0;
+    font-size:12px;
+    pointer-events:none;
+  }
+  #skills:before{
+    content:"";
+    position:absolute;
+    right:calc(-54 * var(--u));
+    bottom:calc(-52 * var(--u));
+    width:calc(192 * var(--u));
+    height:calc(192 * var(--u));
+    border-radius:50%;
+    border:1.5px solid #e9c57e40;
+    box-shadow:inset 0 0 18px #0a202636;
+    -webkit-mask-image:conic-gradient(from 264deg,transparent 0deg,#000 7deg 91deg,transparent 99deg);
+    mask-image:conic-gradient(from 264deg,transparent 0deg,#000 7deg 91deg,transparent 99deg);
+    pointer-events:none;
+  }
+  #skills kbd{display:none}
+  #skills button{
+    position:absolute;
+    translate:50% 50%;
+    display:grid;
+    place-items:center;
+    padding:calc(4 * var(--u));
+    gap:0;
+    font-size:1em;
+    pointer-events:auto;
+    touch-action:none;
+  }
+  #skills button:hover{filter:none;color:inherit}
+  #skills button:active{transform:none}
+  #skills button>span:not(.disc){
+    position:absolute;
+    bottom:calc(1 * var(--u));
+    left:50%;
+    transform:translateX(-50%);
+    white-space:nowrap;
+    padding:calc(1.2 * var(--u)) calc(5.5 * var(--u));
+    border-radius:999px;
+    border:1px solid #c9a66180;
+    background:#051319e3;
+    color:#f8e2b2;
+    font-size:calc(9.8 * var(--u));
+    line-height:1.25;
+    letter-spacing:.06em;
+    text-shadow:0 1px 2px #000;
+    pointer-events:none;
+  }
+  #skills .disc{width:calc(52 * var(--u));height:calc(52 * var(--u))}
+  #skills .disc svg{width:56%;height:56%;transform:translateY(calc(-1.5 * var(--u)))}
+  #skills .disc em{font-size:calc(16 * var(--u));line-height:1}
+  #skills .cooling .disc svg{opacity:.18}
+  #skills .cooling>span:not(.disc){opacity:.62}
+
+  /* Anchor basic attack at bottom-right; 3 active skills along a 90deg arc; heal at recovery slot */
+  #skills [data-skill=shot]{right:calc(42 * var(--u));bottom:calc(44 * var(--u))}
+  #skills [data-skill=shot] .disc{width:calc(74 * var(--u));height:calc(74 * var(--u))}
+  #skills [data-skill=shot] .disc svg{width:54%;height:54%}
+  #skills [data-skill=shot]>span:not(.disc){
+    font-size:calc(10.8 * var(--u));
+    border-color:#e5b366a8;
+    background:#241108e6;
+    color:#ffe9b8;
+  }
+  #skills [data-skill=dash]{right:calc(137.6 * var(--u));bottom:calc(52.4 * var(--u))}
+  #skills [data-skill=shield]{right:calc(107.5 * var(--u));bottom:calc(114.2 * var(--u))}
+  #skills [data-skill=nova]{right:calc(43.7 * var(--u));bottom:calc(140 * var(--u))}
+  #skills [data-skill=heal]{right:calc(202 * var(--u));bottom:calc(30 * var(--u))}
+  #skills [data-skill=heal] .disc{width:calc(44 * var(--u));height:calc(44 * var(--u))}
+  #skills [data-skill=heal] .disc em{font-size:calc(13.5 * var(--u))}
+  #skills [data-skill=heal]>span:not(.disc){font-size:calc(9 * var(--u));padding:calc(1 * var(--u)) calc(4.5 * var(--u))}
+
+  /* Keep the thumb anchor fixed during boss fights by moving the boss bar to the top */
+  #hud:has(#sentinel:not([hidden])) #skills{bottom:var(--wheel-bottom)}
+  #sentinel{
+    top:max(12px,calc(env(safe-area-inset-top,0px) + 8px));
+    bottom:auto;
+    width:min(44vw,440px);
+    font-size:clamp(10.5px,1.35vw,15px);
+  }
+  #bossCast{top:124%;bottom:auto;text-align:center;padding:0}
+  #guardBeat{top:134%;bottom:auto;left:22%;width:56%}
+  #timers,#hud:has(#sentinel:not([hidden])) #timers{
+    left:50%;
+    transform:translateX(-50%);
+    bottom:max(16px,calc(env(safe-area-inset-bottom,0px) + 12px));
+  }
+  #moveHint{
+    left:max(16px,calc(env(safe-area-inset-left,0px) + 12px));
+    bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 14px));
+    width:auto;
+    font-size:11px;
+    line-height:1.5;
+    opacity:.78;
+  }
+}
+
+@media (max-aspect-ratio:1){
+  #hud{
+    --u:clamp(.76px,0.242vw,1.12px);
+    --wheel-right:max(12px,calc(env(safe-area-inset-right,0px) + 10px));
+    --wheel-bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 14px));
+  }
+  #sentinel{
+    top:max(11.5%,calc(env(safe-area-inset-top,0px) + 64px));
+    width:86%;
+    font-size:11px;
+  }
+  #bossCast{top:128%}
+  #guardBeat{top:140%;left:24%;width:52%}
+  #timers,#hud:has(#sentinel:not([hidden])) #timers{
+    bottom:calc(var(--wheel-bottom) + 190 * var(--u));
+  }
+}
+
+@media (prefers-reduced-motion:reduce){
+  #skills button.cast-pulse .disc:after,
+  #skills button.ready-flash .disc,
+  #skills button.denied .disc,
+  #skills button[data-skill=shot].holding .disc{animation:none}
+}

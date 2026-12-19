@@ -7,6 +7,7 @@ import { Voyage, ARRIVAL, ROUTE, stages, cooldown, clamp } from './voyage.js'
 import { hazardMessage } from './hazards.js'
 import { drawDial } from './dial.js'
 import { setupViewportGuard, viewportSize } from './viewport.js'
+import { canStartJoystick, createSkillTouchController } from './skillTouch.js'
 import { registerPwa } from './pwa.js'
 
 registerPwa()
@@ -29,7 +30,13 @@ for(const b of all('[data-level]'))b.onclick=()=>{choose(b.dataset.level);save()
 const touch = matchMedia('(pointer:coarse)').matches
 let flight, game, activePanel, busy=false, last=0, noticeEnd=0
 let previewEnding=false
-let keyboard = new Set(), firing, stick
+let keyboard = new Set(), stick
+const skillTouch = createSkillTouchController({
+  buttons: skillButtons,
+  canCast: () => Boolean(game && game.phase === 'flight' && !activePanel && !game.revealing && !(game.boss && game.boss.state !== 'fight')),
+  getCooldown: s => game?.cd?.[s] ?? 0,
+  onCast: s => game?.cast(s)
+})
 drawDial($('astrolabe'))
 const motes = $('motes').getContext('2d')
 const sparks = Array.from({length:140},()=>({
@@ -143,7 +150,7 @@ function syncAudio(){
 const mood = syncAudio
 function clearInput(){
   keyboard.clear()
-  firing=null
+  skillTouch.clear()
   stick=null
   $('joystick').hidden=true
 }
@@ -229,7 +236,7 @@ function loss(){
   openPanel('result','星途未竟')
 }
 const progress=()=>Math.floor(100*game.distance/ROUTE)
-const hints=touch?'拖动左侧移动　按住剑气攻击':'WASD 移动　按住空格施放剑气'
+const hints=touch?'左侧滑屏移动　右侧轮盘施法':'WASD 移动　按住空格施放剑气'
 function resolveEvents(){
   for(const e of game.events){
     sound.play(({summon:'ascend',awaken:'land',volley:'laser',ignite:'dragon',shatter:'kill',nova:'dash',heal:'orb',magnet:'orb',power:'orb',elixir:'orb',seal:'land'})[e.name]||e.name, { x: e.x, y: e.y, type: e.type, stage: game.stage, move:e.move, follow:e.follow, side:e.side })
@@ -365,14 +372,7 @@ function drawUI(){
   $('danger').textContent=game.hazard?hazardMessage(game):!ray?'':ray.time<0?'宇宙射线　'+direction+'闪避或开盾　'+(-ray.time).toFixed(1):'宇宙射线'
   $('notice').hidden=!!boss||!!game.hazard||!!ray||game.t>noticeEnd
   $('timers').textContent=game.dragon?'九龙护体　'+game.dragon.toFixed(1)+' s':game.shield?'母气护体　'+game.shield.toFixed(1)+' s':game.dash?'行字秘':''
-  for(const b of skillButtons) {
-    const s=b.dataset.skill, timer=game.cd[s]
-    const cooling=s!=='shot'&&timer>0
-    b.style.setProperty('--cd',timer/cooldown[s]*100+'%')
-    b.classList.toggle('cooling',cooling)
-    b.classList.toggle('active',!!game[s]||(s==='shot'&&timer>0.08))
-    b.querySelector('em').textContent=cooling?timer.toFixed(1):''
-  }
+  skillTouch.sync({ cd: game.cd, active: game, cooldownMax: cooldown })
 }
 
 const nextFrame=()=>new Promise(r=>requestAnimationFrame(r))
@@ -424,7 +424,7 @@ async function start(preview=''){
     $('halt').hidden=!!preview && !game.bossTest
     flight.draw(game,0,false)
     if(!previewEnding)flash('#030913',.96,game.bossTest?360:1080)
-    $('moveHint').innerHTML=game.exploring?(touch?'拖动转向与前进':'W S 进退　A D 转向　↑ ↓ 升降<br>M 星图　F 引航'):touch?'拖动移动':innerWidth>620?'<kbd>W A S D</kbd> 移动<br><kbd>空格</kbd> 持续攻击':'方向键移动'
+    $('moveHint').innerHTML=game.exploring?(touch?'拖动转向与前进':'W S 进退　A D 转向　↑ ↓ 升降<br>M 星图　F 引航'):touch?'左侧拖动移动':innerWidth>620?'<kbd>W A S D</kbd> 移动<br><kbd>空格</kbd> 持续攻击':'方向键移动'
     mood()
   } catch(error) {
     console.error(error)
@@ -471,7 +471,7 @@ function controls(){
     x:stick?.x??(Number(held('ArrowRight','KeyD'))-Number(held('ArrowLeft','KeyA'))),
     lift:game.exploring?Number(held('ArrowUp'))-Number(held('ArrowDown')):0,
     y:game.exploring?(stick?.y??(Number(held('KeyW'))-Number(held('KeyS')))):stick?.y??(Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS'))),
-    shot:firing!=null||held('Space','KeyJ')
+    shot:skillTouch.isFiring()||held('Space','KeyJ')
   }
 }
 const castKey={KeyQ:'nova',KeyR:'heal',ShiftLeft:'dash',ShiftRight:'dash',KeyE:'shield',Space:'shot',KeyJ:'shot'}
@@ -523,26 +523,20 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>keyboard.delete(e.code))
 
-function fire(e) {
-  firing=e.pointerId
-  game.cast('shot')
-}
 for(const b of skillButtons) {
   b.onpointerdown=e=>{
-    if(!game||activePanel||e.button!==0)return
+    if(!game||activePanel||(e.pointerType==='mouse'&&e.button!==0))return
     e.preventDefault()
-    const s=b.dataset.skill
-    if(s==='shot')fire(e)
-    else game.cast(s)
+    skillTouch.pressSkill(b.dataset.skill,e.pointerId)
   }
-  b.onclick=e=>{ if(e.detail===0&&game&&!activePanel) game.cast(b.dataset.skill) }
+  b.onclick=e=>{ if(e.detail===0&&game&&!activePanel) skillTouch.pressSkill(b.dataset.skill) }
 }
 $('flight').onpointerdown=e=>{
   if(e.pointerType!=='mouse')e.preventDefault()
   if(game?.phase==='win')world.classList.remove('quiet')
-  if(game?.phase!=='flight'||activePanel||e.button!==0)return
-  if(e.pointerType==='mouse')fire(e)
-  else if(!stick&&!game.revealing){
+  if(game?.phase!=='flight'||activePanel||(e.pointerType==='mouse'&&e.button!==0))return
+  if(e.pointerType==='mouse')skillTouch.startExternalFire(e.pointerId)
+  else if(!stick&&!game.revealing&&canStartJoystick(e,viewportSize(app).width,$('skills').getBoundingClientRect())){
     stick={id:e.pointerId,startX:e.clientX,startY:e.clientY,x:0,y:0}
     const joy=$('joystick')
     joy.hidden=false
@@ -560,7 +554,7 @@ window.addEventListener('pointermove',e=>{
   $('joystick').firstElementChild.style.transform='translate('+stick.x*36+'px,'+-stick.y*36+'px)'
 })
 function release(e) {
-  if(e.pointerId===firing)firing=null
+  skillTouch.releasePointer(e.pointerId)
   if(e.pointerId===stick?.id){stick=null;$('joystick').hidden=true}
 }
 window.addEventListener('pointerup',release)
